@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,7 +19,7 @@ def test_resolve_safe_ok(tmp_path):
     assert resolve_safe(root, "a/b.txt") == root / "a" / "b.txt"
 
 
-@pytest.mark.parametrize("bad", ["../x.txt", "a/../../x.txt", "/etc/passwd", "C:\\x.txt"])
+@pytest.mark.parametrize("bad", ["../x.txt", "a/../../x.txt", "/etc/passwd"])
 def test_resolve_safe_rejects(tmp_path, bad):
     with pytest.raises(ValueError):
         resolve_safe(tmp_path.resolve(), bad)
@@ -47,3 +48,9 @@ async def test_list_dir(ctx):
     await write_file(ctx, Path("a.txt"), "x")
     await make_dir(ctx, Path("sub"))
     assert await list_dir(ctx, ".") == "sub/\na.txt"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="drive letters are only absolute on Windows")
+def test_resolve_safe_rejects_drive_letter(tmp_path):
+    with pytest.raises(ValueError):
+        resolve_safe(tmp_path.resolve(), "C:\\x.txt")
