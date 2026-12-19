@@ -14,7 +14,10 @@ def make_ui(inputs):
 
     def ask():
         item = next(it)
-        if isinstance(item, BaseException) or (isinstance(item, type) and issubclass(item, BaseException)):
+        is_exc = isinstance(item, BaseException) or (
+            isinstance(item, type) and issubclass(item, BaseException)
+        )
+        if is_exc:
             raise item
         return item
 

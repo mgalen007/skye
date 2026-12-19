@@ -43,7 +43,8 @@ async def test_north_star_workflow_writes_one_file_per_person(tmp_path):
     with skye.override(model=scripted(calls)):
         result = await skye.run("research the richest", deps=deps)
     assert result.output == "done"
-    assert sorted(f.name for f in (tmp_path / "top-3-richest").iterdir()) == [f"{p}.md" for p in people]
+    written = sorted(f.name for f in (tmp_path / "top-3-richest").iterdir())
+    assert written == [f"{p}.md" for p in people]
 
 
 async def test_model_cannot_escape_workspace(tmp_path):

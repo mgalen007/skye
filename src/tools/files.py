@@ -61,7 +61,7 @@ async def read_file(
     """Read a text file from the workspace."""
     safe_path = _safe(ctx, path)
     try:
-        async with aiofiles.open(safe_path, "r", encoding=ENCODING) as f:
+        async with aiofiles.open(safe_path, encoding=ENCODING) as f:
             text = await f.read()
     except UnicodeDecodeError as e:
         raise ModelRetry(f"{path} is not a UTF-8 text file.") from e
