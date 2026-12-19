@@ -13,16 +13,18 @@ Implemented:
 - Sandboxed file tools:
   - `write_file`
   - `read_file`
+  - `make_dir`
+  - `list_dir`
   - `get_cwd`
 - `fetch_page` web fetch/extraction tool using `trafilatura`
+- Rich CLI: banner, live tool-call status, Markdown answers, `/help` `/clear` `/exit`
+- Offline test suite (`uv run pytest`) that needs no API key
 - Workspace path protection that rejects absolute paths and path traversal outside `./workspace`
 - PydanticAI `WebSearch` capability enabled on the agent
 
 Scaffolded or planned:
 
-- `make_dir` and `list_dir` tools
-- Cross-session memory with Chroma
-- Rich streaming/status polish for tool calls
+- Cross-session memory (SQLite)
 - History trimming for long sessions
 - Open-source release polish, including `.env.example`, tests, license, and contribution docs
 
@@ -36,14 +38,13 @@ src/
     deps.py            # Runtime dependencies passed into tools
   tools/
     files.py           # Sandboxed workspace file tools
-    fetch.py           # Planned fetch/extraction tools
+    fetch.py           # fetch_page web extraction tool
     memory_tools.py    # Planned memory tools
   memory/              # Planned Chroma-backed memory layer
   session/             # Planned session/history helpers
-  ui/                  # Planned Rich UI helpers
+  ui/                  # Rich console UI
 
 workspace/             # Files Skye is allowed to read/write at runtime
-chroma_data/           # Planned local Chroma persistence
 PLAN.md                # Rebuild roadmap
 ```
 
@@ -67,6 +68,10 @@ Create a `.env` file in the project root:
 
 ```env
 OPENROUTER_API_KEY=your_openrouter_key_here
+# optional
+SKYE_MODEL=~deepseek/deepseek-v4-flash-latest
+SKYE_MAX_TOKENS=4096     # per-response cap; OpenRouter reserves credit for this up front
+SKYE_MAX_REQUESTS=25     # model requests allowed per user turn
 ```
 
 The current model is configured in `src/agent/core.py`:
@@ -122,12 +127,9 @@ This keeps agent-written files contained to the project workspace.
 
 The next practical steps are:
 
-1. Add `make_dir` and `list_dir` to complete the basic file-tool set.
-2. Implement `fetch_page` in `src/tools/fetch.py` using `trafilatura`.
-3. Register fetch and memory tools from the CLI entry point.
-4. Add a populated `.env.example`.
-5. Add focused tests for workspace path safety.
-6. Add Chroma-backed `remember_fact` and top-k recall injection once core search/fetch workflows are stable.
+1. Add GitHub Actions CI (lint + offline tests) before merging to `main`.
+2. Add SQLite-backed `remember_fact` and top-k recall injection.
+3. Add history trimming once long sessions show context strain.
 
 ## Notes
 

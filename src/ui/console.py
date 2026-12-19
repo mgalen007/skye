@@ -1,0 +1,152 @@
+"""Rich-powered terminal UI for Skye."""
+from __future__ import annotations
+
+import time
+from contextlib import contextmanager
+
+from rich.align import Align
+from rich.console import Console, Group
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.rule import Rule
+from rich.table import Table
+from rich.text import Text
+from rich.theme import Theme
+
+THEME = Theme(
+    {
+        "skye": "bold bright_cyan",
+        "user": "bold bright_magenta",
+        "tool": "bright_blue",
+        "ok": "green",
+        "warn": "yellow",
+        "err": "bold red",
+        "muted": "dim",
+    }
+)
+
+LOGO = r"""
+ ___ _
+/ __| |___  _ ___
+\__ \ / / || / -_)
+|___/_\_\\_, \___|
+         |__/
+"""
+
+# tool name -> (icon, verb, argument to show)
+TOOL_LABELS: dict[str, tuple[str, str, str | None]] = {
+    "fetch_page": ("📄", "reading", "url"),
+    "write_file": ("✍️ ", "writing", "path"),
+    "read_file": ("📖", "reading file", "path"),
+    "make_dir": ("📁", "creating folder", "path"),
+    "list_dir": ("🗂️ ", "listing", "path"),
+    "get_cwd": ("📍", "checking workspace", None),
+}
+
+COMMANDS = {
+    "/help": "show this help",
+    "/clear": "forget the current conversation",
+    "/exit": "quit (also: exit, quit, Ctrl+C)",
+}
+
+
+def describe_tool_call(name: str, args: dict | None) -> tuple[str, str]:
+    """Return (icon, label) for a tool call, e.g. ('✍️', 'writing notes/a.md')."""
+    icon, verb, key = TOOL_LABELS.get(name, ("🔧", name, None))
+    detail = ""
+    if key and args and args.get(key) is not None:
+        detail = str(args[key])
+        if len(detail) > 60:
+            detail = detail[:57] + "…"
+    return icon, f"{verb} {detail}".strip()
+
+
+class SkyeUI:
+    def __init__(self, console: Console | None = None):
+        self.console = console or Console(theme=THEME)
+        self._status = None
+        self.tool_calls = 0
+
+    # ---- static screens -------------------------------------------------
+    def banner(self, model: str, workspace: str) -> None:
+        info = Table.grid(padding=(0, 1))
+        info.add_row(Text("model", style="muted"), Text(model))
+        info.add_row(Text("workspace", style="muted"), Text(workspace))
+        info.add_row(Text("help", style="muted"), Text("type /help for commands"))
+        body = Group(Align.center(Text(LOGO, style="skye")), Align.center(info))
+        self.console.print(Panel(body, border_style="skye", padding=(0, 2)))
+
+    def help(self) -> None:
+        table = Table(show_header=False, box=None, padding=(0, 2))
+        for cmd, desc in COMMANDS.items():
+            table.add_row(Text(cmd, style="skye"), desc)
+        self.console.print(Panel(table, title="commands", border_style="muted"))
+
+    def error(self, message: str) -> None:
+        self.console.print(Panel(message, title="error", border_style="err"))
+
+    def info(self, message: str) -> None:
+        self.console.print(Text(message, style="muted"))
+
+    def ask(self) -> str:
+        return self.console.input("[user]❯ you[/user] ").strip()
+
+    def answer(self, text: str, elapsed: float | None = None, usage: str | None = None) -> None:
+        subtitle = " · ".join(
+            s for s in (f"{elapsed:.1f}s" if elapsed is not None else None, usage) if s
+        )
+        self.console.print(
+            Panel(
+                Markdown(text),
+                title="Skye",
+                title_align="left",
+                subtitle=subtitle or None,
+                subtitle_align="right",
+                border_style="skye",
+            )
+        )
+
+    # ---- live status ----------------------------------------------------
+    @contextmanager
+    def thinking(self):
+        self.tool_calls = 0
+        start = time.perf_counter()
+        with self.console.status("[muted]thinking…[/muted]", spinner="dots") as status:
+            self._status = status
+            try:
+                yield lambda: time.perf_counter() - start
+            finally:
+                self._status = None
+
+    def _set_status(self, label: str) -> None:
+        if self._status is not None:
+            self._status.update(f"[tool]{label}[/tool]")
+
+    async def event_handler(self, ctx, events) -> None:
+        """PydanticAI event_stream_handler: surfaces tool activity while the model works."""
+        # Imported lazily so the UI (and the startup spinner) loads without pydantic_ai.
+        from pydantic_ai.messages import (
+            FunctionToolCallEvent,
+            FunctionToolResultEvent,
+            NativeToolCallPart,
+            PartStartEvent,
+            RetryPromptPart,
+        )
+
+        async for event in events:
+            if isinstance(event, PartStartEvent) and isinstance(event.part, NativeToolCallPart):
+                self.tool_calls += 1
+                self._set_status("🔍 searching the web…")
+                self.console.print("  [tool]🔍 searching the web[/tool]")
+            elif isinstance(event, FunctionToolCallEvent):
+                self.tool_calls += 1
+                icon, label = describe_tool_call(event.part.tool_name, event.part.args_as_dict())
+                self._set_status(f"{icon} {label}…")
+                self.console.print(f"  [tool]{icon} {label}[/tool]")
+            elif isinstance(event, FunctionToolResultEvent):
+                if isinstance(event.part, RetryPromptPart):
+                    self.console.print("  [warn]↻ retrying (tool rejected the call)[/warn]")
+                self._set_status("thinking…")
+
+    def rule(self) -> None:
+        self.console.print(Rule(style="muted"))
