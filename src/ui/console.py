@@ -4,13 +4,6 @@ from __future__ import annotations
 import time
 from contextlib import contextmanager
 
-from pydantic_ai.messages import (
-    NativeToolCallPart,
-    FunctionToolCallEvent,
-    FunctionToolResultEvent,
-    PartStartEvent,
-    RetryPromptPart,
-)
 from rich.align import Align
 from rich.console import Console, Group
 from rich.markdown import Markdown
@@ -131,6 +124,15 @@ class SkyeUI:
 
     async def event_handler(self, ctx, events) -> None:
         """PydanticAI event_stream_handler: surfaces tool activity while the model works."""
+        # Imported lazily so the UI (and the startup spinner) loads without pydantic_ai.
+        from pydantic_ai.messages import (
+            FunctionToolCallEvent,
+            FunctionToolResultEvent,
+            NativeToolCallPart,
+            PartStartEvent,
+            RetryPromptPart,
+        )
+
         async for event in events:
             if isinstance(event, PartStartEvent) and isinstance(event.part, NativeToolCallPart):
                 self.tool_calls += 1
