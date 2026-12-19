@@ -1,4 +1,5 @@
 """Rich-powered terminal UI for Skye."""
+
 from __future__ import annotations
 
 import time

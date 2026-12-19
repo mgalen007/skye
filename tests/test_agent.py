@@ -1,4 +1,5 @@
 """Offline agent tests: a scripted FunctionModel stands in for the LLM (no API key, no cost)."""
+
 import json
 
 import pytest
