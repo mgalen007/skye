@@ -1,13 +1,26 @@
 from pathlib import Path
-from agent.core import skye
-from pydantic import Field
-from pydantic_ai.tools import RunContext
-from pydantic_ai import ModelRetry
-from agent.deps import SkyeDeps
 from typing import Annotated
-import aiofiles
 
-def resolve_safe(root: Path, user_path: Path) -> Path:
+import aiofiles
+from pydantic import Field
+from pydantic_ai import ModelRetry
+from pydantic_ai.tools import RunContext
+
+from agent.core import skye
+from agent.deps import SkyeDeps
+
+ENCODING = "utf-8"
+MAX_READ_CHARS = 50_000
+
+OUTSIDE_MSG = (
+    "'{path}' is outside the workspace. Paths must be relative to the "
+    "workspace root, with no leading '/' or '\\' and no drive letter. "
+    "Example: 'README.md' or 'src/main.py'."
+)
+
+
+def resolve_safe(root: Path, user_path: Path | str) -> Path:
+    user_path = Path(user_path)
     if user_path.is_absolute():
         raise ValueError(f"Absolute paths not allowed: {user_path}")
     candidate = (root / user_path).resolve()
@@ -15,58 +28,81 @@ def resolve_safe(root: Path, user_path: Path) -> Path:
         raise ValueError(f"Path not in workspace: {user_path}")
     return candidate
 
+
+def _safe(ctx: RunContext[SkyeDeps], path: Path | str) -> Path:
+    try:
+        return resolve_safe(ctx.deps.workspace_root, path)
+    except ValueError as e:
+        raise ModelRetry(OUTSIDE_MSG.format(path=path)) from e
+
+
 @skye.tool
 async def write_file(
     ctx: RunContext[SkyeDeps],
-    path: Annotated[Path, Field(description="The path where the file will be written")],
-    content: Annotated[str, Field(description="The content of the file")]
+    path: Annotated[Path, Field(description="Workspace-relative path of the file to write")],
+    content: Annotated[str, Field(description="The content of the file")],
 ) -> str:
-    """Tool to write content to a file"""
-    print("Using tool: write_file")
-    try:
-        safe_path = resolve_safe(ctx.deps.workspace_root, path)
-    except ValueError as e:
-        raise ModelRetry(
-            f"'{path}' is outside the workspace. Paths must be relative to the "
-            f"workspace root, with no leading '/' or '\\' and no drive letter. "
-            f"Example: 'README.md' or 'src/main.py'."
-        ) from e
-
+    """Write (or overwrite) a text file in the workspace."""
+    safe_path = _safe(ctx, path)
     try:
         safe_path.parent.mkdir(parents=True, exist_ok=True)
-        async with aiofiles.open(safe_path, "w") as f:
+        async with aiofiles.open(safe_path, "w", encoding=ENCODING) as f:
             await f.write(content)
-        return f"Wrote {len(content)} characters to {safe_path}"
+        return f"Wrote {len(content)} characters to {path}"
     except OSError as e:
         raise ModelRetry(f"Failed to write {path}: {e}") from e
+
 
 @skye.tool
 async def read_file(
     ctx: RunContext[SkyeDeps],
-    path: Annotated[Path, Field(description="The path to the file you want to read")]
+    path: Annotated[Path, Field(description="Workspace-relative path of the file to read")],
 ) -> str:
-    """Tool to read a file"""
-    print("Using tool read_file")
+    """Read a text file from the workspace."""
+    safe_path = _safe(ctx, path)
     try:
-        safe_path = resolve_safe(ctx.deps.workspace_root, path)
-    except ValueError as e:
-        raise ModelRetry(
-            f"'{path}' is outside the workspace. Paths must be relative to the "
-            f"workspace root, with no leading '/' or '\\' and no drive letter. "
-            f"Example: 'README.md' or 'src/main.py'."
-        ) from e
+        async with aiofiles.open(safe_path, "r", encoding=ENCODING) as f:
+            text = await f.read()
+    except UnicodeDecodeError as e:
+        raise ModelRetry(f"{path} is not a UTF-8 text file.") from e
+    except OSError as e:  # includes missing file, directory, permissions
+        raise ModelRetry(f"Failed to read {path}: {e.strerror or e}") from e
+    if len(text) > MAX_READ_CHARS:
+        return text[:MAX_READ_CHARS] + f"\n\n[truncated: file has {len(text)} characters]"
+    return text
 
-    try: 
-        async with aiofiles.open(safe_path, "r") as f:
-            return await f.read()
-    except OSError as e:
-        raise ModelRetry(f"Failed to read {safe_path}: {e}") from e
 
-@skye.tool_plain
-def get_cwd() -> Path:
-    """Tool to get the current working directory"""
+@skye.tool
+async def make_dir(
+    ctx: RunContext[SkyeDeps],
+    path: Annotated[Path, Field(description="Workspace-relative directory to create")],
+) -> str:
+    """Create a directory (and parents) in the workspace."""
+    safe_path = _safe(ctx, path)
     try:
-        print("Using tool: get_cwd")
-        return Path.cwd().resolve()
+        safe_path.mkdir(parents=True, exist_ok=True)
+        return f"Created directory {path}"
     except OSError as e:
-        raise ModelRetry(f"Failed to get current working directory: {e}") from e
+        raise ModelRetry(f"Failed to create {path}: {e.strerror or e}") from e
+
+
+@skye.tool
+async def list_dir(
+    ctx: RunContext[SkyeDeps],
+    path: Annotated[str, Field(description="Workspace-relative directory; '.' for the root")] = ".",
+) -> str:
+    """List files and subdirectories in a workspace directory."""
+    safe_path = _safe(ctx, path)
+    try:
+        entries = sorted(safe_path.iterdir(), key=lambda p: (p.is_file(), p.name.lower()))
+    except OSError as e:
+        raise ModelRetry(f"Failed to list {path}: {e.strerror or e}") from e
+    if not entries:
+        return "(empty)"
+    return "\n".join(f"{p.name}/" if p.is_dir() else p.name for p in entries)
+
+
+@skye.tool
+async def get_cwd(ctx: RunContext[SkyeDeps]) -> str:
+    """Get the workspace root. All paths are relative to it."""
+    return "."
