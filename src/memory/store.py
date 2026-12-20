@@ -11,7 +11,7 @@ from pathlib import Path
 
 from memory.crypto import Cipher
 from memory.embedder import EmbedderUnavailable
-from memory.schema import MEMORIES_SCHEMA, META_SCHEMA, SCHEMA_VERSION
+from memory.schema import MEMORIES_SCHEMA, META_SCHEMA, PROFILE_SCHEMA, SCHEMA_VERSION
 
 MAX_FACT_CHARS = 500
 TOP_K = 5
@@ -42,6 +42,7 @@ class MemoryStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._db.execute("PRAGMA secure_delete = ON")  # overwrite deleted rows with zeros
         self._db.execute(META_SCHEMA)
+        self._db.execute(PROFILE_SCHEMA)
         self._prepare_schema()
 
     def _prepare_schema(self) -> None:
@@ -106,6 +107,39 @@ class MemoryStore:
             return None
         norms = np.linalg.norm(vectors, axis=1, keepdims=True)
         return vectors / np.where(norms == 0, 1, norms)
+
+    @property
+    def onboarded(self) -> bool:
+        """Whether onboarding has been offered (answered or skipped)."""
+        with self._lock:
+            row = self._db.execute("SELECT 1 FROM meta WHERE key = 'onboarded'").fetchone()
+            return row is not None
+
+    def mark_onboarded(self) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('onboarded', x'01')")
+
+    def profile(self) -> dict[str, str]:
+        with self._lock:
+            rows = self._db.execute("SELECT key, value FROM profile").fetchall()
+        return {key: self._cipher.decrypt(v, f"profile:{key}").decode() for key, v in rows}
+
+    def save_profile(self, profile: dict[str, str]) -> None:
+        """Replace the whole profile. Empty values are dropped."""
+        rows = [
+            (key, self._cipher.encrypt(value.encode(), f"profile:{key}"))
+            for key, value in profile.items()
+            if value
+        ]
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("DELETE FROM profile")
+                self._db.executemany("INSERT INTO profile (key, value) VALUES (?, ?)", rows)
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def add(self, text: str) -> tuple[int, bool]:
         """Save a fact. Returns (id, created); duplicates are not stored twice."""
