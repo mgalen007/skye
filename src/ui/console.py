@@ -51,7 +51,10 @@ TOOL_LABELS: dict[str, tuple[str, str, str | None]] = {
 
 COMMANDS = {
     "/help": "show this help",
-    "/clear": "forget the current conversation",
+    "/clear": "start a new conversation",
+    "/sessions": "list saved conversations",
+    "/resume <id>": "continue a saved conversation",
+    "/delete <id>": "delete a saved conversation",
     "/profile": "show what you told Skye about yourself",
     "/onboard": "answer or edit the profile questions",
     "/memory": "list what Skye remembers about you",
@@ -152,6 +155,31 @@ class SkyeUI:
             if self._status is not None:
                 self._status.start()
         return allowed
+
+    def sessions(self, items, current: int | None) -> None:
+        if not items:
+            self.info("No saved conversations yet.")
+            return
+        table = Table(box=None, padding=(0, 2))
+        table.add_column("id", style="skye", justify="right")
+        table.add_column("started with")
+        table.add_column("turns", justify="right")
+        table.add_column("updated (UTC)", style="muted")
+        for s in items:
+            marker = "▸ " if s.id == current else ""
+            table.add_row(f"{marker}{s.id}", Text(s.title), str(s.turns), s.updated_at[:16])
+        self.console.print(Panel(table, title="sessions", border_style="muted"))
+
+    def resumed(self, session_id: str, messages: list) -> None:
+        """Confirm which conversation was loaded, showing its last exchange."""
+        self.info(f"Resumed session {session_id}.")
+        for kind, label in (("user-prompt", "you"), ("text", "Skye")):
+            for message in reversed(messages):
+                found = [p.content for p in message.parts if p.part_kind == kind]
+                if found:
+                    text = " ".join(str(found[-1]).split())
+                    self.info(f"  {label}: {text[:200]}")
+                    break
 
     def ask(self) -> str:
         return self.console.input("[user]❯ you[/user] ").strip()
