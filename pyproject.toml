@@ -1,5 +1,5 @@
 [project]
-name = "skye-v2"
+name = "skye"
 version = "0.1.0"
 description = "A CLI AI assistant that searches the web and works with files in a local workspace"
 license = "MIT"
@@ -13,7 +13,7 @@ dependencies = [
     "keyring>=25.7.0",
     "model2vec>=0.13.0",
     "platformdirs>=4.11.3",
-    "pydantic-ai>=2.27.0",
+    "pydantic-ai>=2.31.0",
     "python-dotenv>=1.2.2",
     "rich>=15.0.0",
     "trafilatura>=2.2.0",

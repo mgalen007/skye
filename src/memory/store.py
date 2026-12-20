@@ -38,7 +38,6 @@ class MemoryStore:
         self.embedder = embedder
         self.path, self.cipher = path, cipher  # shared with saved sessions
         self._lock = threading.RLock()
-        self._cipher = cipher
         # Autocommit mode; multi-statement changes use explicit transactions.
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._db.execute("PRAGMA secure_delete = ON")  # overwrite deleted rows with zeros
@@ -73,11 +72,11 @@ class MemoryStore:
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     (
                         memory_id,
-                        self._cipher.fingerprint(text),
+                        self.cipher.fingerprint(text),
                         self._seal_text(text),
                         created_at,
                         model,
-                        None if vector is None else self._cipher.encrypt(vector, VECTOR),
+                        None if vector is None else self.cipher.encrypt(vector, VECTOR),
                     ),
                 )
             self._db.execute("DROP TABLE plaintext")
@@ -89,10 +88,10 @@ class MemoryStore:
         self._db.execute("VACUUM")  # rebuild the file so freed pages don't keep old text
 
     def _seal_text(self, text: str) -> bytes:
-        return self._cipher.encrypt(text.encode(), TEXT)
+        return self.cipher.encrypt(text.encode(), TEXT)
 
     def _memory(self, memory_id: int, blob: bytes, created_at: str) -> Memory:
-        return Memory(memory_id, self._cipher.decrypt(blob, TEXT).decode(), created_at)
+        return Memory(memory_id, self.cipher.decrypt(blob, TEXT).decode(), created_at)
 
     def close(self) -> None:
         with self._lock:
@@ -123,12 +122,12 @@ class MemoryStore:
     def profile(self) -> dict[str, str]:
         with self._lock:
             rows = self._db.execute("SELECT key, value FROM profile").fetchall()
-        return {key: self._cipher.decrypt(v, f"profile:{key}").decode() for key, v in rows}
+        return {key: self.cipher.decrypt(v, f"profile:{key}").decode() for key, v in rows}
 
     def save_profile(self, profile: dict[str, str]) -> None:
         """Replace the whole profile. Empty values are dropped."""
         rows = [
-            (key, self._cipher.encrypt(value.encode(), f"profile:{key}"))
+            (key, self.cipher.encrypt(value.encode(), f"profile:{key}"))
             for key, value in profile.items()
             if value
         ]
@@ -150,7 +149,7 @@ class MemoryStore:
         if len(text) > MAX_FACT_CHARS:
             raise ValueError(f"Fact is too long ({len(text)} > {MAX_FACT_CHARS} characters).")
         with self._lock:
-            fact_hash = self._cipher.fingerprint(text)
+            fact_hash = self.cipher.fingerprint(text)
             row = self._db.execute(
                 "SELECT id FROM memories WHERE fact_hash = ?", (fact_hash,)
             ).fetchone()
@@ -160,7 +159,7 @@ class MemoryStore:
             model, blob = (None, None)
             if vectors is not None:
                 model = self.embedder.name
-                blob = self._cipher.encrypt(vectors[0].tobytes(), VECTOR)
+                blob = self.cipher.encrypt(vectors[0].tobytes(), VECTOR)
             cur = self._db.execute(
                 "INSERT INTO memories (fact_hash, text, model, vector) VALUES (?, ?, ?, ?)",
                 (fact_hash, self._seal_text(text), model, blob),
@@ -198,13 +197,13 @@ class MemoryStore:
         ).fetchall()
         if not rows:
             return
-        vectors = self._embed([self._cipher.decrypt(blob, TEXT).decode() for _, blob in rows])
+        vectors = self._embed([self.cipher.decrypt(blob, TEXT).decode() for _, blob in rows])
         if vectors is None:
             return
         self._db.executemany(
             "UPDATE memories SET model = ?, vector = ? WHERE id = ?",
             [
-                (self.embedder.name, self._cipher.encrypt(vector.tobytes(), VECTOR), memory_id)
+                (self.embedder.name, self.cipher.encrypt(vector.tobytes(), VECTOR), memory_id)
                 for (memory_id, _), vector in zip(rows, vectors, strict=True)
             ],
         )
@@ -219,7 +218,7 @@ class MemoryStore:
         if not rows:
             return []
         matrix = np.stack(
-            [np.frombuffer(self._cipher.decrypt(row[3], VECTOR), dtype=np.float32) for row in rows]
+            [np.frombuffer(self.cipher.decrypt(row[3], VECTOR), dtype=np.float32) for row in rows]
         )
         best = np.argsort(-(matrix @ query_vector), kind="stable")[:k]
         return [self._memory(*rows[i][:3]) for i in best]
