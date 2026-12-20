@@ -1,6 +1,5 @@
 """Local text embeddings with model2vec. No API calls; one ~30 MB download on first use."""
 
-import logging
 import os
 import warnings
 from collections.abc import Callable
@@ -27,10 +26,12 @@ class LocalEmbedder:
         # Keep Hugging Face progress bars and warnings from corrupting the Rich display.
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
-        logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 
         from huggingface_hub import snapshot_download
+        from huggingface_hub.utils.logging import set_verbosity_error
         from model2vec import StaticModel
+
+        set_verbosity_error()  # must come after the import, which resets the log level
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
