@@ -10,6 +10,6 @@ wheels/
 .venv
 
 # Additional
-chroma_data/
+data/
 .env
 PLAN.md
