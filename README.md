@@ -7,9 +7,9 @@ Skye is a small CLI assistant built with PydanticAI. It answers natural-language
 - OpenRouter-backed models through `OPENROUTER_API_KEY`, or local ones through [Ollama](#running-locally-with-ollama)
 - Web search (with OpenRouter)
 - Sandboxed file tools:
-  - `write_file`
+  - `write_file` (asks before overwriting)
   - `read_file`
-  - `edit_file` (exact text replacement)
+  - `edit_file` (exact text replacement; asks first)
   - `delete_file` (asks you to confirm first)
   - `make_dir`
   - `list_dir`
@@ -18,7 +18,7 @@ Skye is a small CLI assistant built with PydanticAI. It answers natural-language
 - Terminal UI with live tool-call status and Markdown answers; `/help` lists the commands
 - Offline test suite (`uv run pytest`) that needs no API key
 - Long-term memory in SQLite with local embeddings (see [Memory](#memory))
-- Workspace path protection that rejects absolute paths and path traversal outside `./workspace`
+- Workspace path protection that rejects absolute paths and path traversal outside the workspace
 - Saved conversations you can resume (see [Saved Sessions](#saved-sessions))
 - Memory and saved sessions are encrypted on disk
 
@@ -73,6 +73,7 @@ OPENROUTER_API_KEY=your_openrouter_key_here
 SKYE_MODEL=~deepseek/deepseek-v4-flash-latest
 SKYE_MAX_TOKENS=4096     # per-response cap; OpenRouter reserves credit for this up front
 SKYE_MAX_REQUESTS=25     # model requests allowed per user turn
+# SKYE_WORKSPACE=~/projects/notes   # folder Skye works in (default: ./workspace)
 SKYE_HISTORY_CHARS=80000 # conversation sent per request (about 4 chars per token); 0 = all
 ```
 
@@ -170,6 +171,11 @@ Conversations are saved after each reply, encrypted with the same key as memory.
 - `/forget` does not edit saved conversations that mention the fact; delete those too.
 - Set `SKYE_SAVE_SESSIONS=0` to turn saving off. It is also off when memory is off.
 
+## Confirmations
+
+Skye asks before it overwrites, edits or deletes a file; creating one needs no approval. When
+input is piped there is no one to ask, so those three are declined.
+
 ## Long Conversations
 
 Each request sends at most about `SKYE_HISTORY_CHARS` of the conversation. Past that, results of
@@ -179,7 +185,11 @@ Only the request is trimmed: saved sessions keep the whole conversation.
 
 ## Workspace Safety
 
-Skye's file tools resolve all paths against `./workspace`.
+Skye's file tools resolve all paths against the workspace: `./workspace` unless you set
+`SKYE_WORKSPACE`. A folder you set must already exist, and may not contain Skye's `.env` or memory
+database, which rules out your home folder and the Skye source folder. A relative path is relative
+to the Skye folder, not to where you launch it. Skye can read anything inside the workspace, and
+what it reads is sent to your model provider, so point it at a folder without secrets.
 
 Allowed examples:
 
@@ -196,7 +206,7 @@ C:\Users\HP\secret.txt
 ../../outside-workspace.txt
 ```
 
-This keeps agent-written files contained to the project workspace.
+This keeps agent-written files contained to the workspace.
 
 ## Contributing
 

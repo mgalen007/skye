@@ -246,7 +246,7 @@ def main() -> None:
         import tools.fetch  # noqa: F401  (registers tools on the agent)
         import tools.files  # noqa: F401
         import tools.memory_tools  # noqa: F401
-        from agent.deps import SkyeDeps
+        from agent.deps import SkyeDeps, workspace_path
         from memory.recall import recall_instructions
 
     if PROVIDER not in PROVIDERS:
@@ -262,7 +262,15 @@ def main() -> None:
         ui.error("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
         return
 
-    deps = SkyeDeps(memory=open_memory(ui, interactive=sys.stdin.isatty()))
+    try:  # before unlocking memory, which may prompt for a passphrase
+        workspace = workspace_path()
+    except ValueError as e:
+        ui.error(str(e))
+        return
+
+    deps = SkyeDeps(
+        workspace_root=workspace, memory=open_memory(ui, interactive=sys.stdin.isatty())
+    )
 
     ui.banner(model_label, str(deps.workspace_root))
 
