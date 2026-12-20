@@ -2004,7 +2004,7 @@ wheels = [
 ]
 
 [[package]]
-name = "skye-v2"
+name = "skye"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
@@ -2035,7 +2035,7 @@ requires-dist = [
     { name = "keyring", specifier = ">=25.7.0" },
     { name = "model2vec", specifier = ">=0.13.0" },
     { name = "platformdirs", specifier = ">=4.11.3" },
-    { name = "pydantic-ai", specifier = ">=2.27.0" },
+    { name = "pydantic-ai", specifier = ">=2.31.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "trafilatura", specifier = ">=2.2.0" },
