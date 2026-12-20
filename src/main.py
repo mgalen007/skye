@@ -2,7 +2,9 @@ import asyncio
 import sys
 from collections.abc import Callable
 
+from memory.profile import QUESTIONS
 from ui.console import SkyeUI
+from ui.onboarding import onboard
 
 EXIT_WORDS = {"exit", "quit", ":q", "/exit", "/quit"}
 
@@ -44,7 +46,7 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> No
             ui.info("Conversation cleared.")
             continue
         command, _, argument = prompt.partition(" ")
-        if command in ("/memory", "/forget"):
+        if command in ("/memory", "/forget", "/profile", "/onboard"):
             memory_command(ui, memory, command, argument.strip())
             continue
 
@@ -72,6 +74,13 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> No
 def memory_command(ui: SkyeUI, memory, command: str, argument: str) -> None:
     if memory is None:
         ui.info("Memory is not available.")
+    elif command == "/profile":
+        profile = memory.profile()
+        ui.profile(
+            [(label, profile[key]) for key, (label, _) in QUESTIONS.items() if key in profile]
+        )
+    elif command == "/onboard":
+        onboard(ui, memory)
     elif command == "/memory":
         ui.memories(memory.all())
     elif not argument.isdecimal():
@@ -138,6 +147,9 @@ def main() -> None:
     deps = SkyeDeps(memory=open_memory(ui, interactive=sys.stdin.isatty()))
 
     ui.banner(MODEL_NAME, str(deps.workspace_root))
+
+    if deps.memory and sys.stdin.isatty() and not deps.memory.onboarded:
+        onboard(ui, deps.memory)
 
     # One persistent event loop so the HTTP client is reused across turns, while each turn
     # is still interruptible with Ctrl+C (Runner.run turns SIGINT into KeyboardInterrupt).

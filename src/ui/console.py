@@ -49,6 +49,8 @@ TOOL_LABELS: dict[str, tuple[str, str, str | None]] = {
 COMMANDS = {
     "/help": "show this help",
     "/clear": "forget the current conversation",
+    "/profile": "show what you told Skye about yourself",
+    "/onboard": "answer or edit the profile questions",
     "/memory": "list what Skye remembers about you",
     "/forget <id>": "delete one remembered fact",
     "/exit": "quit (also: exit, quit, Ctrl+C)",
@@ -104,6 +106,23 @@ class SkyeUI:
         for m in items:
             table.add_row(str(m.id), Text(m.text), m.created_at[:10])
         self.console.print(Panel(table, title="memory", border_style="muted"))
+
+    def question(self, text: str, current: str | None = None) -> None:
+        self.console.print(Text(text, style="skye"))
+        if current:
+            self.info(f"  current: {current}")
+
+    def reply(self) -> str:
+        return self.console.input("[user]❯[/user] ").strip()
+
+    def profile(self, rows: list[tuple[str, str]]) -> None:
+        if not rows:
+            self.info("No profile yet. Run /onboard to create one.")
+            return
+        table = Table(show_header=False, box=None, padding=(0, 2))
+        for label, value in rows:
+            table.add_row(Text(label, style="skye"), Text(value))
+        self.console.print(Panel(table, title="profile", border_style="muted"))
 
     def ask(self) -> str:
         return self.console.input("[user]❯ you[/user] ").strip()
