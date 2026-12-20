@@ -42,8 +42,12 @@ async def write_file(
     path: Annotated[Path, Field(description="Workspace-relative path of the file to write")],
     content: Annotated[str, Field(description="The content of the file")],
 ) -> str:
-    """Write (or overwrite) a text file in the workspace."""
+    """Write a text file in the workspace. The user is asked before one is overwritten."""
     safe_path = _safe(ctx, path)
+    if safe_path.is_dir():
+        raise ModelRetry(f"{path} is a directory.")
+    if safe_path.exists() and not ctx.tool_call_approved:
+        raise ApprovalRequired
     try:
         safe_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiofiles.open(safe_path, "w", encoding=ENCODING) as f:
@@ -79,7 +83,7 @@ async def edit_file(
     old_text: Annotated[str, Field(description="Exact text to replace; must occur exactly once")],
     new_text: Annotated[str, Field(description="Replacement text (empty to delete old_text)")],
 ) -> str:
-    """Replace one exact piece of text in a file, leaving the rest unchanged."""
+    """Replace one exact piece of text in a file. The user is asked to confirm first."""
     safe_path = _safe(ctx, path)
     try:
         # newline="" keeps the file's own line endings.
@@ -101,6 +105,8 @@ async def edit_file(
             f"old_text occurs {count} times in {path}; it must occur exactly once. "
             "Read the file and include more surrounding text."
         )
+    if not ctx.tool_call_approved:  # only now, so a failing edit never prompts
+        raise ApprovalRequired
     try:
         async with aiofiles.open(safe_path, "w", encoding=ENCODING, newline="") as f:
             await f.write(text.replace(old_text, new_text))

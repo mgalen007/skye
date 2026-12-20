@@ -62,6 +62,29 @@ COMMANDS = {
 }
 
 
+# tool name -> (question verb, what didn't happen without a terminal)
+CONFIRM_VERBS = {
+    "write_file": ("overwrite", "overwriting"),
+    "edit_file": ("edit", "editing"),
+    "delete_file": ("delete", "deleting"),
+}
+PREVIEW_LINES, PREVIEW_CHARS = 6, 300
+
+
+def printable(text: str) -> str:
+    """Model-written text must not be able to send terminal escapes and disguise a prompt."""
+    return "".join(c if c.isprintable() or c in "\n\t" else "�" for c in text)
+
+
+def preview(text: str, marker: str) -> str:
+    """The start of `text`, each line prefixed with `marker`."""
+    lines = printable(text[:PREVIEW_CHARS]).split("\n")
+    shown = [f"  {marker} {line}" for line in lines[:PREVIEW_LINES]]
+    if len(lines) > PREVIEW_LINES or len(text) > PREVIEW_CHARS:
+        shown.append(f"  {marker} …")
+    return "\n".join(shown)
+
+
 def describe_tool_call(name: str, args: dict | None) -> tuple[str, str]:
     """Return (icon, label) for a tool call, e.g. ('✍️', 'writing notes/a.md')."""
     icon, verb, key = TOOL_LABELS.get(name, ("🔧", name, None))
@@ -132,18 +155,22 @@ class SkyeUI:
         self.console.print(Panel(table, title="profile", border_style="muted"))
 
     def confirm(self, tool_name: str, args: dict) -> bool:
-        """Ask before a destructive tool runs. Anything but y/yes means no.
+        """Ask before a tool destroys or changes a file. Anything but y/yes means no.
 
         Ctrl+C propagates, cancelling the turn.
         """
-        target = str(args.get("path", ""))
+        target = printable(str(args.get("path", "")))
+        verb, doing = CONFIRM_VERBS.get(tool_name, ("run " + tool_name + " on", "running"))
         if not self.interactive:  # piped input must not be read as the answer
-            self.console.print(Text(f"Not deleting {target}: no terminal to confirm on.", "warn"))
+            self.console.print(Text(f"Not {doing} {target}: no terminal to confirm on.", "warn"))
             return False
         if self._status is not None:
             self._status.stop()  # the spinner would redraw over the question
         try:
-            self.console.print(Text(f"Allow Skye to delete {target}?", style="warn"))
+            if tool_name == "edit_file":  # show the change being approved
+                self.console.print(Text(preview(str(args.get("old_text", "")), "-"), style="err"))
+                self.console.print(Text(preview(str(args.get("new_text", "")), "+"), style="ok"))
+            self.console.print(Text(f"Allow Skye to {verb} {target}?", style="warn"))
             try:
                 reply = self.console.input("[user]❯[/user] (y/N) ")
             except EOFError:
