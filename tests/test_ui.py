@@ -48,5 +48,9 @@ async def test_retry_is_shown(tmp_path):
     calls = [("write_file", {"path": "../x", "content": "c"})]
     with skye.override(model=scripted(calls)):
         with ui.thinking():
-            await skye.run("go", deps=SkyeDeps(workspace_root=tmp_path / "w"), event_stream_handler=ui.event_handler)
+            await skye.run(
+                "go",
+                deps=SkyeDeps(workspace_root=tmp_path / "w"),
+                event_stream_handler=ui.event_handler,
+            )
     assert "retrying" in buf.getvalue()

@@ -77,7 +77,7 @@ SKYE_MAX_REQUESTS=25     # model requests allowed per user turn
 The current model is configured in `src/agent/core.py`:
 
 ```python
-model_name="~deepseek/deepseek-v4-flash-latest"
+model_name = "~deepseek/deepseek-v4-flash-latest"
 ```
 
 ## Running Skye
