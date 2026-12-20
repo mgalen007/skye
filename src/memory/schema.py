@@ -15,3 +15,6 @@ CREATE TABLE IF NOT EXISTS memories (
     vector     BLOB                   -- encrypted float32, L2-normalised
 )
 """
+
+# What the user told us during onboarding. Included in every turn, unlike memories.
+PROFILE_SCHEMA = "CREATE TABLE IF NOT EXISTS profile (key TEXT PRIMARY KEY, value BLOB NOT NULL)"

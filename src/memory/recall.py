@@ -1,5 +1,6 @@
-"""Turn stored facts relevant to a prompt into per-run instructions."""
+"""Turn the user's profile and relevant facts into per-run instructions."""
 
+from memory.profile import profile_block
 from memory.store import MemoryStore
 
 HEADER = (
@@ -8,14 +9,22 @@ HEADER = (
 )
 
 
+def _facts_block(store: MemoryStore, prompt: str) -> str | None:
+    memories = store.search(prompt)
+    return "\n".join([HEADER, *(f"- {m.text}" for m in memories)]) if memories else None
+
+
 def recall_instructions(store: MemoryStore | None, prompt: str) -> str | None:
     """Never raises: a broken memory must not stop the conversation."""
     if store is None:
         return None
-    try:
-        memories = store.search(prompt)
-    except Exception:
-        return None
-    if not memories:
-        return None
-    return "\n".join([HEADER, *(f"- {m.text}" for m in memories)])
+    blocks = []
+    # Separately, so a failing fact search doesn't also lose the profile.
+    for build in (lambda: profile_block(store.profile()), lambda: _facts_block(store, prompt)):
+        try:
+            block = build()
+        except Exception:
+            continue
+        if block:
+            blocks.append(block)
+    return "\n\n".join(blocks) or None

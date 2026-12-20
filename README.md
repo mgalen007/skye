@@ -130,6 +130,12 @@ Fact text and embedding vectors are encrypted with AES-256-GCM.
   software running as you, which can read the keychain too.
 - The number of facts, when each was saved and the embedding model name are not encrypted.
 
+## Profile
+
+On first launch Skye asks four optional questions (your name, what you do, how you like answers,
+anything else). Unlike other memories, the answers are included in every message, and are
+encrypted in the same database. `/profile` shows them and `/onboard` edits them.
+
 ## Workspace Safety
 
 Skye's file tools resolve all paths against `./workspace`.
