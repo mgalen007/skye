@@ -1,7 +1,9 @@
 [project]
 name = "skye-v2"
 version = "0.1.0"
-description = "Add your description here"
+description = "A CLI AI assistant that searches the web and works with files in a local workspace"
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
