@@ -23,6 +23,28 @@ def memory_db_path() -> Path:
     return user_data_path("skye", appauthor=False) / "memory.db"
 
 
+def workspace_path() -> Path:
+    """SKYE_WORKSPACE if set, else the project's workspace/ folder.
+
+    Raises ValueError for a folder that doesn't exist (a typo must not create one), or that
+    contains Skye's API key file or memory database, which the file tools could then read.
+    A function, like memory_db_path, so that a value from .env is honoured.
+    """
+    override = os.getenv("SKYE_WORKSPACE")
+    if not override:
+        return DEFAULT_WORKSPACE
+    path = (PROJECT_ROOT / Path(override).expanduser()).resolve()
+    if not path.is_dir():
+        raise ValueError(f"SKYE_WORKSPACE is not an existing folder: {path}")
+    for private in (PROJECT_ROOT / ".env", memory_db_path()):
+        if private.resolve().is_relative_to(path):
+            raise ValueError(
+                f"SKYE_WORKSPACE ({path}) contains {private}, which Skye must not read or "
+                "change. Choose a narrower folder."
+            )
+    return path
+
+
 @dataclass
 class SkyeDeps:
     workspace_root: Path = DEFAULT_WORKSPACE
