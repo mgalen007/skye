@@ -84,7 +84,7 @@ def memory_command(ui: SkyeUI, memory, command: str, argument: str) -> None:
 
 def open_memory(ui: SkyeUI):
     """Return a MemoryStore, or None (with a message) if the database can't be opened."""
-    from agent.deps import MEMORY_DB
+    from agent.deps import memory_db_path
     from memory.embedder import LocalEmbedder
     from memory.store import MemoryStore
 
@@ -92,7 +92,7 @@ def open_memory(ui: SkyeUI):
         ui.info("Downloading the memory model (about 30 MB, one time)…")
 
     try:
-        return MemoryStore(MEMORY_DB, LocalEmbedder(on_download))
+        return MemoryStore(memory_db_path(), LocalEmbedder(on_download))
     except Exception as e:
         ui.info(f"Memory disabled: {e}")
         return None

@@ -108,7 +108,11 @@ Skye saves lasting facts you tell it (you'll see a `remembering …` line each t
 the most relevant ones in later sessions.
 
 - `/memory` lists what is stored; `/forget <id>` deletes a fact.
-- Facts are stored unencrypted in `data/memory.db` (gitignored), outside the workspace.
+- Facts are stored unencrypted in `memory.db` in your per-user data folder, outside the project:
+  - Windows: `%LOCALAPPDATA%\skye\`
+  - Linux: `~/.local/share/skye/` (or `$XDG_DATA_HOME/skye/`)
+  - macOS: `~/Library/Application Support/skye/`
+  - Set `SKYE_MEMORY_DB` to use a different file.
 - Search runs on your machine with [`potion-base-8M`](https://huggingface.co/minishlab/potion-base-8M).
   It is downloaded once (about 30 MB) the first time it is needed, and costs no API credits.
   If it can't be loaded, Skye falls back to keyword search.
