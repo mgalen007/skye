@@ -11,7 +11,6 @@ from rich.console import Console, Group
 from rich.markdown import Markdown
 from rich.markup import escape
 from rich.panel import Panel
-from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
@@ -246,6 +245,3 @@ class SkyeUI:
                 if isinstance(event.part, RetryPromptPart):
                     self.console.print("  [warn]↻ retrying (tool rejected the call)[/warn]")
                 self._set_status("thinking…")
-
-    def rule(self) -> None:
-        self.console.print(Rule(style="muted"))
