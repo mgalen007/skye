@@ -108,7 +108,7 @@ Skye saves lasting facts you tell it (you'll see a `remembering …` line each t
 the most relevant ones in later sessions.
 
 - `/memory` lists what is stored; `/forget <id>` deletes a fact.
-- Facts are stored unencrypted in `memory.db` in your per-user data folder, outside the project:
+- Facts are stored encrypted in `memory.db` in your per-user data folder, outside the project:
   - Windows: `%LOCALAPPDATA%\skye\`
   - Linux: `~/.local/share/skye/` (or `$XDG_DATA_HOME/skye/`)
   - macOS: `~/Library/Application Support/skye/`
@@ -117,6 +117,18 @@ the most relevant ones in later sessions.
   It is downloaded once (about 30 MB) the first time it is needed, and costs no API credits.
   If it can't be loaded, Skye falls back to keyword search.
 - Recalled facts are sent to the chat model (OpenRouter) along with your prompt.
+
+### Encryption
+
+Fact text and embedding vectors are encrypted with AES-256-GCM.
+
+- The key is kept in your OS keychain (Windows Credential Manager, macOS Keychain or the Linux
+  Secret Service). Where there is no keychain, Skye asks you for a passphrase instead.
+- **If the keychain entry or passphrase is lost, the memories cannot be recovered.** Deleting
+  `memory.db` starts afresh.
+- This protects a copied, synced, backed-up or stolen database file. It does not protect against
+  software running as you, which can read the keychain too.
+- The number of facts, when each was saved and the embedding model name are not encrypted.
 
 ## Workspace Safety
 
