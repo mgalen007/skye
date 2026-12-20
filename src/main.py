@@ -56,6 +56,8 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None, sessi
                 message_history, session_id = session_command(
                     ui, sessions, command, argument.strip(), message_history, session_id
                 )
+            except KeyboardInterrupt:
+                ui.info("Interrupted.")
             except Exception as e:  # e.g. a session this version can't read
                 ui.error(f"Could not do that: {type(e).__name__}")
             continue
@@ -80,6 +82,8 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None, sessi
         if sessions is not None:
             try:
                 session_id = sessions.save(session_id, message_history)
+            except KeyboardInterrupt:
+                ui.info("Interrupted. The last reply was not saved.")
             except Exception as e:  # losing autosave must not end the conversation
                 ui.info(f"Could not save this session: {e}")
 
@@ -102,7 +106,10 @@ def memory_command(ui: SkyeUI, memory, command: str, argument: str) -> None:
         ui.info("Usage: /forget <id>  (see /memory for ids)")
     elif memory.delete(int(argument)):
         # The fact may still be in this conversation's history.
-        ui.info(f"Forgot memory {argument}. Use /clear to drop it from this conversation too.")
+        ui.info(
+            f"Forgot memory {argument}. Use /clear to drop it from this conversation, "
+            "and /delete any saved sessions that mention it."
+        )
     else:
         ui.info(f"No memory with id {argument}.")
 
