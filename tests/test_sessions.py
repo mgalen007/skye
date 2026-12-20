@@ -112,9 +112,9 @@ def test_unreadable_session_does_not_crash_the_cli():
     assert buf.getvalue().count("Could not do that") == 2 and "Goodbye" in buf.getvalue()
 
 
-def test_every_part_type_a_real_session_holds_survives():
-    """FunctionModel only makes text and tool calls; real providers send much more."""
-    history = [
+def provider_history():
+    """What real providers send; FunctionModel only makes text and tool calls."""
+    return [
         ModelRequest(parts=[SystemPromptPart("system"), UserPromptPart("hi")]),
         ModelResponse(
             parts=[
@@ -134,6 +134,10 @@ def test_every_part_type_a_real_session_holds_survives():
         ),
         ModelResponse(parts=[TextPart("done")]),
     ]
+
+
+def test_every_part_type_a_real_session_holds_survives():
+    history = provider_history()
     store = SessionStore(":memory:", CIPHER)
     assert store.load(store.save(None, history)) == history
 
