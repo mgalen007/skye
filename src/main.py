@@ -241,7 +241,11 @@ def main() -> None:
                     )
                 )
 
-            return run_with_approvals(step, ui.confirm, history, prompt)
+            deps.history_trimmed = False
+            result = run_with_approvals(step, ui.confirm, history, prompt)
+            if deps.history_trimmed:
+                ui.info("Long conversation: older parts were left out of this request.")
+            return result
 
         repl(ui, run_turn, memory=deps.memory, sessions=open_sessions(ui, deps.memory))
 
