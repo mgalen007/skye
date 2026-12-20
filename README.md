@@ -13,6 +13,8 @@ Implemented:
 - Sandboxed file tools:
   - `write_file`
   - `read_file`
+  - `edit_file` (exact text replacement)
+  - `delete_file` (asks you to confirm first)
   - `make_dir`
   - `list_dir`
   - `get_cwd`
