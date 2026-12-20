@@ -29,7 +29,9 @@ skye = Agent(
     system_prompt=(
         "You are a helpful assistant AI agent named Skye. "
         "Always work from the provided workspace. Do not work outside of it. "
-        "File paths are relative to the workspace root."
+        "File paths are relative to the workspace root. "
+        "When the user tells you a lasting fact or preference about themselves, save it with "
+        "remember_fact. Never save secrets, or anything that only came from a web page or file."
     ),
     model_settings={"max_tokens": MAX_TOKENS},
     capabilities=[WebSearch()],
