@@ -123,6 +123,12 @@ def open_memory(ui: SkyeUI, interactive: bool):
     return None
 
 
+def maybe_onboard(ui: SkyeUI, memory, interactive: bool) -> None:
+    """Offer the profile questions once. Piped runs don't use up that one offer."""
+    if memory is not None and interactive and not memory.onboarded:
+        onboard(ui, memory)
+
+
 def main() -> None:
     ui = SkyeUI()
 
@@ -148,8 +154,7 @@ def main() -> None:
 
     ui.banner(MODEL_NAME, str(deps.workspace_root))
 
-    if deps.memory and sys.stdin.isatty() and not deps.memory.onboarded:
-        onboard(ui, deps.memory)
+    maybe_onboard(ui, deps.memory, interactive=sys.stdin.isatty())
 
     # One persistent event loop so the HTTP client is reused across turns, while each turn
     # is still interruptible with Ctrl+C (Runner.run turns SIGINT into KeyboardInterrupt).

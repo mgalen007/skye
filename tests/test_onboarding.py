@@ -1,4 +1,4 @@
-from main import repl
+from main import maybe_onboard, repl
 from memory.recall import recall_instructions
 from tests.fakes import make_store
 from tests.test_main import fake_result, make_ui
@@ -61,3 +61,20 @@ def test_profile_command_shows_markup_literally():
     repl(ui, lambda p, h: fake_result(), memory=store)
     out = buf.getvalue()
     assert "No profile yet" in out and "[bold]Ada" in out
+
+
+def test_first_interactive_launch_asks_once():
+    store = make_store()
+    ui, buf = ui_with_replies("Ada", "", "", "")
+    maybe_onboard(ui, store, interactive=True)
+    maybe_onboard(ui, store, interactive=True)  # no replies left: asking again would fail
+    assert store.profile() == {"name": "Ada"}
+    assert buf.getvalue().count("What should I call you?") == 1
+
+
+def test_not_asked_when_piped_or_memory_is_off():
+    store = make_store()
+    ui, buf = ui_with_replies()
+    maybe_onboard(ui, store, interactive=False)
+    maybe_onboard(ui, None, interactive=True)
+    assert buf.getvalue() == "" and not store.onboarded
