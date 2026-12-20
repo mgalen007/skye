@@ -74,6 +74,7 @@ OPENROUTER_API_KEY=your_openrouter_key_here
 SKYE_MODEL=~deepseek/deepseek-v4-flash-latest
 SKYE_MAX_TOKENS=4096     # per-response cap; OpenRouter reserves credit for this up front
 SKYE_MAX_REQUESTS=25     # model requests allowed per user turn
+SKYE_HISTORY_CHARS=80000 # conversation sent per request (about 4 chars per token); 0 = all
 ```
 
 The current model is configured in `src/agent/core.py`:
@@ -147,6 +148,13 @@ Conversations are saved after each reply, encrypted with the same key as memory.
 - A saved session includes what tools returned, such as file contents and fetched pages.
 - `/forget` does not edit saved conversations that mention the fact; delete those too.
 - Set `SKYE_SAVE_SESSIONS=0` to turn saving off. It is also off when memory is off.
+
+## Long Conversations
+
+Each request sends at most about `SKYE_HISTORY_CHARS` of the conversation. Past that, results of
+older tool calls are shortened first, then the oldest turns are left out, and Skye tells you.
+The current turn and Skye's instructions are always sent, even if they alone exceed the limit.
+Only the request is trimmed: saved sessions keep the whole conversation.
 
 ## Workspace Safety
 
