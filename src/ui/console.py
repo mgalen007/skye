@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from contextlib import contextmanager
 
@@ -41,6 +42,8 @@ TOOL_LABELS: dict[str, tuple[str, str, str | None]] = {
     "write_file": ("✍️ ", "writing", "path"),
     "read_file": ("📖", "reading file", "path"),
     "make_dir": ("📁", "creating folder", "path"),
+    "edit_file": ("✏️ ", "editing", "path"),
+    "delete_file": ("🗑️ ", "wants to delete", "path"),
     "list_dir": ("🗂️ ", "listing", "path"),
     "get_cwd": ("📍", "checking workspace", None),
     "remember_fact": ("🧠", "remembering", "fact"),
@@ -71,8 +74,10 @@ def describe_tool_call(name: str, args: dict | None) -> tuple[str, str]:
 class SkyeUI:
     def __init__(self, console: Console | None = None):
         self.console = console or Console(theme=THEME)
+        self.interactive = sys.stdin.isatty()  # can we ask the user questions?
         self._status = None
         self.tool_calls = 0
+        self._announced: set[str] = set()
 
     # ---- static screens -------------------------------------------------
     def banner(self, model: str, workspace: str) -> None:
@@ -124,6 +129,30 @@ class SkyeUI:
             table.add_row(Text(label, style="skye"), Text(value))
         self.console.print(Panel(table, title="profile", border_style="muted"))
 
+    def confirm(self, tool_name: str, args: dict) -> bool:
+        """Ask before a destructive tool runs. Anything but y/yes means no.
+
+        Ctrl+C propagates, cancelling the turn.
+        """
+        target = str(args.get("path", ""))
+        if not self.interactive:  # piped input must not be read as the answer
+            self.console.print(Text(f"Not deleting {target}: no terminal to confirm on.", "warn"))
+            return False
+        if self._status is not None:
+            self._status.stop()  # the spinner would redraw over the question
+        try:
+            self.console.print(Text(f"Allow Skye to delete {target}?", style="warn"))
+            try:
+                reply = self.console.input("[user]❯[/user] (y/N) ")
+            except EOFError:
+                reply = ""
+            allowed = reply.strip().lower() in ("y", "yes")
+            self.console.print(Text("  approved" if allowed else "  declined", style="muted"))
+        finally:
+            if self._status is not None:
+                self._status.start()
+        return allowed
+
     def ask(self) -> str:
         return self.console.input("[user]❯ you[/user] ").strip()
 
@@ -146,6 +175,7 @@ class SkyeUI:
     @contextmanager
     def thinking(self):
         self.tool_calls = 0
+        self._announced.clear()
         start = time.perf_counter()
         with self.console.status("[muted]thinking…[/muted]", spinner="dots") as status:
             self._status = status
@@ -175,6 +205,10 @@ class SkyeUI:
                 self._set_status("🔍 searching the web…")
                 self.console.print("  [tool]🔍 searching the web[/tool]")
             elif isinstance(event, FunctionToolCallEvent):
+                # A run resumed after approval announces the same call again.
+                if event.part.tool_call_id in self._announced:
+                    continue
+                self._announced.add(event.part.tool_call_id)
                 self.tool_calls += 1
                 icon, label = describe_tool_call(event.part.tool_name, event.part.args_as_dict())
                 label = escape(label)
