@@ -1,4 +1,9 @@
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelHTTPError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 
 
 def describe_error(e: Exception) -> str:
@@ -14,6 +19,8 @@ def describe_error(e: Exception) -> str:
         if e.status_code == 429:
             return "Rate limited by the provider. Wait a moment and try again."
         return f"Provider error {e.status_code}."
+    if isinstance(e, ModelAPIError):
+        return f"Could not reach the model server: {e.message}"
     if isinstance(e, UsageLimitExceeded):
         return f"Stopped: the run exceeded its usage limit ({e})."
     if isinstance(e, UnexpectedModelBehavior):
