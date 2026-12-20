@@ -6,7 +6,7 @@ from ui.console import SkyeUI
 EXIT_WORDS = {"exit", "quit", ":q", "/exit", "/quit"}
 
 
-def repl(ui: SkyeUI, run_turn: Callable[[str, list], object]) -> None:
+def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> None:
     """Interactive loop. `run_turn(prompt, history)` returns an object with
     .output, .all_messages() and .usage. Ctrl+C never produces a traceback:
 
@@ -42,6 +42,10 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object]) -> None:
             message_history = []
             ui.info("Conversation cleared.")
             continue
+        command, _, argument = prompt.partition(" ")
+        if command in ("/memory", "/forget"):
+            memory_command(ui, memory, command, argument.strip())
+            continue
 
         try:
             with ui.thinking() as elapsed:
@@ -64,6 +68,36 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object]) -> None:
     ui.info("Goodbye.")
 
 
+def memory_command(ui: SkyeUI, memory, command: str, argument: str) -> None:
+    if memory is None:
+        ui.info("Memory is not available.")
+    elif command == "/memory":
+        ui.memories(memory.all())
+    elif not argument.isdecimal():
+        ui.info("Usage: /forget <id>  (see /memory for ids)")
+    elif memory.delete(int(argument)):
+        # The fact may still be in this conversation's history.
+        ui.info(f"Forgot memory {argument}. Use /clear to drop it from this conversation too.")
+    else:
+        ui.info(f"No memory with id {argument}.")
+
+
+def open_memory(ui: SkyeUI):
+    """Return a MemoryStore, or None (with a message) if the database can't be opened."""
+    from agent.deps import MEMORY_DB
+    from memory.embedder import LocalEmbedder
+    from memory.store import MemoryStore
+
+    def on_download():
+        ui.info("Downloading the memory model (about 30 MB, one time)…")
+
+    try:
+        return MemoryStore(MEMORY_DB, LocalEmbedder(on_download))
+    except Exception as e:
+        ui.info(f"Memory disabled: {e}")
+        return None
+
+
 def main() -> None:
     ui = SkyeUI()
 
@@ -77,9 +111,11 @@ def main() -> None:
         status.update("[skye]Loading tools…[/skye]")
         import tools.fetch  # noqa: F401  (registers tools on the agent)
         import tools.files  # noqa: F401
+        import tools.memory_tools  # noqa: F401
         from agent.deps import SkyeDeps
+        from memory.recall import recall_instructions
 
-        deps = SkyeDeps()
+        deps = SkyeDeps(memory=open_memory(ui))
 
     if not API_KEY:
         ui.error("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
@@ -91,18 +127,22 @@ def main() -> None:
     # is still interruptible with Ctrl+C (Runner.run turns SIGINT into KeyboardInterrupt).
     with asyncio.Runner() as runner:
 
-        def run_turn(prompt: str, history: list):
-            return runner.run(
-                skye.run(
-                    prompt,
-                    deps=deps,
-                    message_history=history,
-                    usage_limits=UsageLimits(request_limit=MAX_REQUESTS),
-                    event_stream_handler=ui.event_handler,
-                )
+        async def turn(prompt: str, history: list):
+            # Off the event loop: the first call loads the embedding model.
+            recalled = await asyncio.to_thread(recall_instructions, deps.memory, prompt)
+            return await skye.run(
+                prompt,
+                deps=deps,
+                message_history=history,
+                instructions=recalled,
+                usage_limits=UsageLimits(request_limit=MAX_REQUESTS),
+                event_stream_handler=ui.event_handler,
             )
 
-        repl(ui, run_turn)
+        def run_turn(prompt: str, history: list):
+            return runner.run(turn(prompt, history))
+
+        repl(ui, run_turn, memory=deps.memory)
 
 
 if __name__ == "__main__":
