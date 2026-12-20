@@ -3,7 +3,7 @@ from typing import Annotated
 
 import aiofiles
 from pydantic import Field
-from pydantic_ai import ModelRetry
+from pydantic_ai import ApprovalRequired, ModelRetry
 from pydantic_ai.tools import RunContext
 
 from agent.core import skye
@@ -70,6 +70,69 @@ async def read_file(
     if len(text) > MAX_READ_CHARS:
         return text[:MAX_READ_CHARS] + f"\n\n[truncated: file has {len(text)} characters]"
     return text
+
+
+@skye.tool
+async def edit_file(
+    ctx: RunContext[SkyeDeps],
+    path: Annotated[Path, Field(description="Workspace-relative path of the file to edit")],
+    old_text: Annotated[str, Field(description="Exact text to replace; must occur exactly once")],
+    new_text: Annotated[str, Field(description="Replacement text (empty to delete old_text)")],
+) -> str:
+    """Replace one exact piece of text in a file, leaving the rest unchanged."""
+    safe_path = _safe(ctx, path)
+    try:
+        # newline="" keeps the file's own line endings.
+        async with aiofiles.open(safe_path, encoding=ENCODING, newline="") as f:
+            text = await f.read()
+    except UnicodeDecodeError as e:
+        raise ModelRetry(f"{path} is not a UTF-8 text file.") from e
+    except OSError as e:
+        raise ModelRetry(f"Failed to read {path}: {e.strerror or e}") from e
+
+    if "\r\n" in text:  # the model writes \n; match this file's style
+        old_text = old_text.replace("\r\n", "\n").replace("\n", "\r\n")
+        new_text = new_text.replace("\r\n", "\n").replace("\n", "\r\n")
+    if not old_text:
+        raise ModelRetry("old_text must not be empty.")
+    count = text.count(old_text)
+    if count != 1:
+        raise ModelRetry(
+            f"old_text occurs {count} times in {path}; it must occur exactly once. "
+            "Read the file and include more surrounding text."
+        )
+    try:
+        async with aiofiles.open(safe_path, "w", encoding=ENCODING, newline="") as f:
+            await f.write(text.replace(old_text, new_text))
+    except OSError as e:
+        raise ModelRetry(f"Failed to write {path}: {e.strerror or e}") from e
+    return f"Edited {path}"
+
+
+@skye.tool
+async def delete_file(
+    ctx: RunContext[SkyeDeps],
+    path: Annotated[Path, Field(description="Workspace-relative file, or empty directory")],
+) -> str:
+    """Delete a file or empty directory. The user is asked to confirm first."""
+    safe_path = _safe(ctx, path)
+    if safe_path == ctx.deps.workspace_root:
+        raise ModelRetry("The workspace root itself can't be deleted.")
+    # Reject what would fail anyway, so the user is only asked about real deletions.
+    if not safe_path.exists():
+        raise ModelRetry(f"{path} does not exist.")
+    if safe_path.is_dir() and any(safe_path.iterdir()):
+        raise ModelRetry(f"{path} is not empty; only empty directories can be deleted.")
+    if not ctx.tool_call_approved:
+        raise ApprovalRequired
+    try:
+        if safe_path.is_dir():
+            safe_path.rmdir()  # refuses non-empty directories
+        else:
+            safe_path.unlink()
+    except OSError as e:
+        raise ModelRetry(f"Failed to delete {path}: {e.strerror or e}") from e
+    return f"Deleted {path}"
 
 
 @skye.tool

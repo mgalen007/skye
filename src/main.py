@@ -137,6 +137,7 @@ def main() -> None:
         status.update("[skye]Loading agent framework…[/skye]")
         from pydantic_ai import UsageLimits
 
+        from agent.approvals import run_with_approvals
         from agent.core import API_KEY, MAX_REQUESTS, MODEL_NAME, skye
 
         status.update("[skye]Loading tools…[/skye]")
@@ -160,20 +161,26 @@ def main() -> None:
     # is still interruptible with Ctrl+C (Runner.run turns SIGINT into KeyboardInterrupt).
     with asyncio.Runner() as runner:
 
-        async def turn(prompt: str, history: list):
-            # Off the event loop: the first call loads the embedding model.
-            recalled = await asyncio.to_thread(recall_instructions, deps.memory, prompt)
-            return await skye.run(
-                prompt,
-                deps=deps,
-                message_history=history,
-                instructions=recalled,
-                usage_limits=UsageLimits(request_limit=MAX_REQUESTS),
-                event_stream_handler=ui.event_handler,
-            )
-
         def run_turn(prompt: str, history: list):
-            return runner.run(turn(prompt, history))
+            # The first memory search loads the embedding model (blocking is fine here:
+            # nothing else is running between turns).
+            recalled = recall_instructions(deps.memory, prompt)
+
+            def step(user_prompt, messages, approvals, usage):
+                return runner.run(
+                    skye.run(
+                        user_prompt,
+                        deps=deps,
+                        message_history=messages,
+                        deferred_tool_results=approvals,
+                        instructions=recalled,
+                        usage=usage,
+                        usage_limits=UsageLimits(request_limit=MAX_REQUESTS),
+                        event_stream_handler=ui.event_handler,
+                    )
+                )
+
+            return run_with_approvals(step, ui.confirm, history, prompt)
 
         repl(ui, run_turn, memory=deps.memory)
 

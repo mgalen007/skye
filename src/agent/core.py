@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from pydantic_ai import Agent
+from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.capabilities import WebSearch
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -36,4 +36,6 @@ skye = Agent(
     model_settings={"max_tokens": MAX_TOKENS},
     capabilities=[WebSearch()],
     deps_type=SkyeDeps,
+    # DeferredToolRequests: a run pauses when a tool needs the user's approval.
+    output_type=[str, DeferredToolRequests],
 )
