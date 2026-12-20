@@ -36,6 +36,7 @@ class MemoryStore:
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.embedder = embedder
+        self.path, self.cipher = path, cipher  # shared with saved sessions
         self._lock = threading.RLock()
         self._cipher = cipher
         # Autocommit mode; multi-statement changes use explicit transactions.
