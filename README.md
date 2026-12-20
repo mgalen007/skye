@@ -1,10 +1,8 @@
 # Skye
 
-Skye is a small CLI assistant built with PydanticAI. The rebuild is moving Skye from a narrow demo agent into a general-purpose command-line assistant that can answer natural-language requests, search the web through the model provider, and work with files inside a local sandboxed workspace.
+Skye is a small CLI assistant built with PydanticAI. It answers natural-language requests, searches the web through the model provider, and works with files inside a local sandboxed workspace.
 
-## Current Status
-
-Implemented:
+## Features
 
 - PydanticAI agent named `Skye`
 - OpenRouter-backed model configuration through `OPENROUTER_API_KEY`
@@ -24,11 +22,8 @@ Implemented:
 - Long-term memory in SQLite with local embeddings (see [Memory](#memory))
 - Workspace path protection that rejects absolute paths and path traversal outside `./workspace`
 - PydanticAI `WebSearch` capability enabled on the agent
-
-Scaffolded or planned:
-
-- History trimming for long sessions
-- Open-source release polish, including `.env.example`, tests, license, and contribution docs
+- Saved conversations you can resume (see [Saved Sessions](#saved-sessions))
+- Memory and saved sessions are encrypted on disk
 
 ## Project Layout
 
@@ -38,16 +33,18 @@ src/
   agent/
     core.py            # Skye agent definition and model/provider setup
     deps.py            # Runtime dependencies passed into tools
+    approvals.py       # Asks you before destructive tools run
+    errors.py          # Readable error messages
   tools/
     files.py           # Sandboxed workspace file tools
     fetch.py           # fetch_page web extraction tool
     memory_tools.py    # remember_fact tool
   memory/              # SQLite memory store, local embedder, recall
-  session/             # Planned session/history helpers
+  session/             # Saved, encrypted conversations
   ui/                  # Rich console UI
 
+tests/                 # Offline test suite
 workspace/             # Files Skye is allowed to read/write at runtime
-PLAN.md                # Rebuild roadmap
 ```
 
 ## Requirements
@@ -60,13 +57,15 @@ Dependencies are managed in `pyproject.toml` and locked in `uv.lock`.
 
 ## Setup
 
-Install dependencies:
+Clone the repository and install dependencies:
 
-```powershell
+```sh
+git clone https://github.com/mgalen007/skye.git
+cd skye
 uv sync
 ```
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` in the project root and add your key:
 
 ```env
 OPENROUTER_API_KEY=your_openrouter_key_here
@@ -76,11 +75,7 @@ SKYE_MAX_TOKENS=4096     # per-response cap; OpenRouter reserves credit for this
 SKYE_MAX_REQUESTS=25     # model requests allowed per user turn
 ```
 
-The current model is configured in `src/agent/core.py`:
-
-```python
-model_name = "~deepseek/deepseek-v4-flash-latest"
-```
+Set `SKYE_MODEL` to use a different OpenRouter model.
 
 ## Running Skye
 
@@ -169,13 +164,10 @@ C:\Users\HP\secret.txt
 
 This keeps agent-written files contained to the project workspace.
 
-## Development Roadmap
+## Contributing
 
-The next practical steps are:
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-1. Add GitHub Actions CI (lint + offline tests) before merging to `main`.
-2. Add history trimming once long sessions show context strain.
+## License
 
-## Notes
-
-This repo is still in an early rebuild phase. The README reflects the current code rather than the full intended product, so planned modules may exist as empty scaffolds until their checkpoint is implemented.
+[MIT](LICENSE)
