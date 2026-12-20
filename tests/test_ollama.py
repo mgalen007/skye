@@ -1,15 +1,23 @@
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from pydantic_ai import Agent, models
 from pydantic_ai.capabilities import WebSearch
-from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 
 import main
 from agent import ollama
+from agent.core import history_trimmer, skye
 from agent.providers import OLLAMA, OPENROUTER, build_capabilities, build_model
-from agent.trimming import CUT, TrimHistory, cap_results
+from agent.trimming import CUT, OMITTED, TrimHistory, cap_results, size
 from session.history import SessionStore
 from tests.fakes import CIPHER
 from tests.test_main import make_ui
@@ -117,3 +125,74 @@ def test_tool_calls_written_as_text_are_spotted():
     # Seen from phi4-mini: a greeting followed by a list of calls.
     assert ollama.looks_like_tool_call('Hi!\n\n[{"name": "read_file", "arguments": {}}]')
     assert not ollama.looks_like_tool_call('{"name": "Ada", "age": 36}')
+
+
+class StubOllama:
+    OllamaNotReady = ollama.OllamaNotReady
+    history_budget = staticmethod(ollama.history_budget)
+
+    def __init__(self, result):
+        self.result = result
+
+    def check(self, url, model):
+        if isinstance(self.result, BaseException):
+            raise self.result
+        return self.result
+
+
+@pytest.mark.parametrize("explicit", [None, "50000"])
+def test_requests_are_sized_to_the_model(monkeypatch, explicit):
+    monkeypatch.delenv("SKYE_HISTORY_CHARS", raising=False)
+    if explicit:
+        monkeypatch.setenv("SKYE_HISTORY_CHARS", explicit)
+    trimmer = TrimHistory(50_000)
+    ui, _ = make_ui([])
+
+    assert main.use_ollama(ui, StubOllama(4096), URL, "m", 1024, trimmer) == 4096
+
+    budget = ollama.history_budget(4096, 1024)
+    assert trimmer.budget == (50_000 if explicit else budget)
+    assert trimmer.max_result_chars == budget
+
+
+def test_ctrl_c_while_loading_the_model_is_handled():
+    ui, buf = make_ui([])
+    stub = StubOllama(KeyboardInterrupt())
+    assert main.use_ollama(ui, stub, URL, "m", 1024, TrimHistory(1)) is None
+    assert "Cancelled" in buf.getvalue()
+
+
+def test_the_trimmer_main_adjusts_is_the_one_the_agent_uses():
+    assert history_trimmer in skye.root_capability.capabilities
+
+
+async def test_several_reads_in_one_turn_stay_within_a_small_context():
+    def step(n):
+        return [
+            ModelResponse(parts=[ToolCallPart("read_file", {"path": "a"}, f"c{n}")]),
+            ModelRequest(parts=[ToolReturnPart("read_file", "r" * 5_000, f"c{n}")]),
+        ]
+
+    history = [ModelRequest(parts=[UserPromptPart("read them")]), *step(1), *step(2), *step(3)]
+    sent = []
+
+    async def handler(context):
+        sent.append(context.messages)
+
+    deps = SimpleNamespace(history_trimmed=False)
+    await TrimHistory(3_000, 2_000).wrap_model_request(
+        SimpleNamespace(deps=deps),
+        request_context=SimpleNamespace(messages=history),
+        handler=handler,
+    )
+
+    results = [p.content for m in sent[0] for p in m.parts if p.part_kind == "tool-return"]
+    assert results == [OMITTED, OMITTED, "r" * 2_000 + CUT]
+    assert size(sent[0]) <= 3_000
+    assert len(history[2].parts[0].content) == 5_000 and deps.history_trimmed
+
+
+def test_parallel_results_share_the_limit():
+    parts = [ToolReturnPart("read_file", "r" * 5_000, f"c{n}") for n in range(2)]
+    out = cap_results([ModelRequest(parts=parts)], 1_000)
+    assert [p.content for p in out[0].parts] == ["r" * 500 + CUT] * 2

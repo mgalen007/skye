@@ -46,6 +46,8 @@ def _shorten_results(message: ModelMessage) -> ModelMessage:
 def _cap_results(message: ModelMessage, limit: int) -> ModelMessage:
     if not isinstance(message, ModelRequest):
         return message
+    # Parallel calls answer in one request, so they share the limit.
+    limit //= sum(p.part_kind == "tool-return" for p in message.parts) or 1
     parts = [
         replace(p, content=str(p.content)[:limit] + CUT)
         if p.part_kind == "tool-return" and _part_size(p) > limit + len(CUT)
@@ -56,7 +58,7 @@ def _cap_results(message: ModelMessage, limit: int) -> ModelMessage:
 
 
 def cap_results(messages: list[ModelMessage], limit: int) -> list[ModelMessage]:
-    """Cut every tool result, the current turn's included, to about `limit` characters."""
+    """Cut each request's tool results, the current turn's included, to about `limit` characters."""
     if limit <= 0:
         return messages
     out = [_cap_results(m, limit) for m in messages]
@@ -98,6 +100,11 @@ class TrimHistory(AbstractCapability):
     async def wrap_model_request(self, ctx, *, request_context, handler):
         capped = cap_results(request_context.messages, self.max_result_chars)
         trimmed = trim(capped, self.budget)
+        if self.max_result_chars and size(trimmed) > self.budget:
+            # A small context can overflow within one turn: keep only the newest results.
+            older = [_shorten_results(m) for m in trimmed[:-1]]
+            if older != trimmed[:-1]:
+                trimmed = older + trimmed[-1:]
         if trimmed is not request_context.messages:
             request_context.messages = trimmed
             ctx.deps.history_trimmed = True

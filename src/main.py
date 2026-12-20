@@ -204,6 +204,9 @@ def use_ollama(ui: SkyeUI, ollama, url: str, model: str, max_tokens: int, trimme
     except ollama.OllamaNotReady as e:
         ui.error(str(e))
         return None
+    except KeyboardInterrupt:
+        ui.info("Cancelled while loading the model.")
+        return None
     budget = ollama.history_budget(context, max_tokens)
     if not os.getenv("SKYE_HISTORY_CHARS"):
         trimmer.budget = budget
