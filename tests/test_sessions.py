@@ -1,5 +1,17 @@
 import pytest
-from pydantic_ai.messages import ModelRequest
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    NativeToolCallPart,
+    NativeToolReturnPart,
+    RetryPromptPart,
+    SystemPromptPart,
+    TextPart,
+    ThinkingPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 
 import main
 from agent.core import skye
@@ -33,9 +45,13 @@ async def test_roundtrip_is_encrypted_and_drops_instructions(db, tmp_path):
     session_id = store.save(None, result.all_messages())
     store.close()
     raw = db.read_bytes()
-    assert SECRET.encode() not in raw and b"Quokkaperson" not in raw
+    assert SECRET.encode() not in raw
 
     store = SessionStore(db, CIPHER)
+    # Look inside the decrypted blob: the encrypted file would hide it either way.
+    (blob,) = store._db.execute("SELECT messages FROM sessions").fetchone()
+    plain = CIPHER.decrypt(blob, "session-messages")
+    assert SECRET.encode() in plain and b"Quokkaperson" not in plain
     loaded = store.load(session_id)
     assert all(m.instructions is None for m in loaded if isinstance(m, ModelRequest))
     assert len(loaded) == len(result.all_messages())
@@ -94,3 +110,44 @@ def test_unreadable_session_does_not_crash_the_cli():
     ui, buf = make_ui(["/sessions", "/resume 1", "exit"])
     main.repl(ui, lambda p, h: None, sessions=store)
     assert buf.getvalue().count("Could not do that") == 2 and "Goodbye" in buf.getvalue()
+
+
+def test_every_part_type_a_real_session_holds_survives():
+    """FunctionModel only makes text and tool calls; real providers send much more."""
+    history = [
+        ModelRequest(parts=[SystemPromptPart("system"), UserPromptPart("hi")]),
+        ModelResponse(
+            parts=[
+                ThinkingPart("hmm", id="rs_1", signature="sig", provider_name="openai"),
+                NativeToolCallPart("web_search", {"q": "x"}, "n1", provider_name="openai"),
+                NativeToolReturnPart("web_search", {"hits": [1]}, "n1", provider_name="openai"),
+                ToolCallPart("write_file", '{"path": "../x"}', "c1", id="fc_1"),
+                ToolCallPart("delete_file", {"path": "a"}, "c2", provider_details={"k": "v"}),
+            ],
+            provider_response_id="resp_1",
+        ),
+        ModelRequest(
+            parts=[
+                RetryPromptPart("outside workspace", tool_name="write_file", tool_call_id="c1"),
+                ToolReturnPart("delete_file", "declined", "c2", outcome="denied"),
+            ]
+        ),
+        ModelResponse(parts=[TextPart("done")]),
+    ]
+    store = SessionStore(":memory:", CIPHER)
+    assert store.load(store.save(None, history)) == history
+
+
+def test_ctrl_c_while_saving_or_resuming_is_handled():
+    class Interrupting(SessionStore):
+        def save(self, *args):
+            raise KeyboardInterrupt
+
+        def load(self, *args):
+            raise KeyboardInterrupt
+
+    ui, buf = make_ui(["hello", "/resume 1", "exit"])
+    usage = type("U", (), {"input_tokens": 1, "output_tokens": 1})()
+    result = type("R", (), {"output": "ok", "usage": usage, "all_messages": lambda self: []})()
+    main.repl(ui, lambda p, h: result, sessions=Interrupting(":memory:", CIPHER))
+    assert buf.getvalue().count("Interrupted") == 2 and "Goodbye" in buf.getvalue()
