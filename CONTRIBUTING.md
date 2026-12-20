@@ -39,7 +39,8 @@ uv run pytest
    `src/main.py`, which is what registers it.
 2. For files, resolve paths with `resolve_safe` so the tool stays inside the workspace.
 3. Raise `ModelRetry` for mistakes the model can correct.
-4. If it destroys something, raise `ApprovalRequired` so the user is asked first.
+4. If it destroys or changes something, raise `ApprovalRequired` so the user is asked first, and
+   give it a verb in `CONFIRM_VERBS`.
 5. Give it a label in `TOOL_LABELS` in `src/ui/console.py`.
 
 ## Pull requests

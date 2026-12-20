@@ -7,9 +7,9 @@ Skye is a small CLI assistant built with PydanticAI. It answers natural-language
 - OpenRouter-backed models through `OPENROUTER_API_KEY`, or local ones through [Ollama](#running-locally-with-ollama)
 - Web search (with OpenRouter)
 - Sandboxed file tools:
-  - `write_file`
+  - `write_file` (asks before overwriting)
   - `read_file`
-  - `edit_file` (exact text replacement)
+  - `edit_file` (exact text replacement; asks first)
   - `delete_file` (asks you to confirm first)
   - `make_dir`
   - `list_dir`
@@ -169,6 +169,11 @@ Conversations are saved after each reply, encrypted with the same key as memory.
 - A saved session includes what tools returned, such as file contents and fetched pages.
 - `/forget` does not edit saved conversations that mention the fact; delete those too.
 - Set `SKYE_SAVE_SESSIONS=0` to turn saving off. It is also off when memory is off.
+
+## Confirmations
+
+Skye asks before it overwrites, edits or deletes a file; creating one needs no approval. When
+input is piped there is no one to ask, so those three are declined.
 
 ## Long Conversations
 
