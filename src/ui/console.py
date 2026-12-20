@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from rich.align import Align
 from rich.console import Console, Group
 from rich.markdown import Markdown
+from rich.markup import escape
 from rich.panel import Panel
 from rich.rule import Rule
 from rich.table import Table
@@ -42,11 +43,14 @@ TOOL_LABELS: dict[str, tuple[str, str, str | None]] = {
     "make_dir": ("📁", "creating folder", "path"),
     "list_dir": ("🗂️ ", "listing", "path"),
     "get_cwd": ("📍", "checking workspace", None),
+    "remember_fact": ("🧠", "remembering", "fact"),
 }
 
 COMMANDS = {
     "/help": "show this help",
     "/clear": "forget the current conversation",
+    "/memory": "list what Skye remembers about you",
+    "/forget <id>": "delete one remembered fact",
     "/exit": "quit (also: exit, quit, Ctrl+C)",
 }
 
@@ -88,6 +92,18 @@ class SkyeUI:
 
     def info(self, message: str) -> None:
         self.console.print(Text(message, style="muted"))
+
+    def memories(self, items) -> None:
+        if not items:
+            self.info("Nothing remembered yet.")
+            return
+        table = Table(box=None, padding=(0, 2))
+        table.add_column("id", style="skye", justify="right")
+        table.add_column("fact")
+        table.add_column("saved (UTC)", style="muted")
+        for m in items:
+            table.add_row(str(m.id), Text(m.text), m.created_at[:10])
+        self.console.print(Panel(table, title="memory", border_style="muted"))
 
     def ask(self) -> str:
         return self.console.input("[user]❯ you[/user] ").strip()
@@ -142,6 +158,7 @@ class SkyeUI:
             elif isinstance(event, FunctionToolCallEvent):
                 self.tool_calls += 1
                 icon, label = describe_tool_call(event.part.tool_name, event.part.args_as_dict())
+                label = escape(label)
                 self._set_status(f"{icon} {label}…")
                 self.console.print(f"  [tool]{icon} {label}[/tool]")
             elif isinstance(event, FunctionToolResultEvent):

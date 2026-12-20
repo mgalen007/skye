@@ -19,12 +19,12 @@ Implemented:
 - `fetch_page` web fetch/extraction tool using `trafilatura`
 - Rich CLI: banner, live tool-call status, Markdown answers, `/help` `/clear` `/exit`
 - Offline test suite (`uv run pytest`) that needs no API key
+- Long-term memory in SQLite with local embeddings (see [Memory](#memory))
 - Workspace path protection that rejects absolute paths and path traversal outside `./workspace`
 - PydanticAI `WebSearch` capability enabled on the agent
 
 Scaffolded or planned:
 
-- Cross-session memory (SQLite)
 - History trimming for long sessions
 - Open-source release polish, including `.env.example`, tests, license, and contribution docs
 
@@ -39,8 +39,8 @@ src/
   tools/
     files.py           # Sandboxed workspace file tools
     fetch.py           # fetch_page web extraction tool
-    memory_tools.py    # Planned memory tools
-  memory/              # Planned Chroma-backed memory layer
+    memory_tools.py    # remember_fact tool
+  memory/              # SQLite memory store, local embedder, recall
   session/             # Planned session/history helpers
   ui/                  # Rich console UI
 
@@ -102,6 +102,22 @@ Read notes/hello.txt back to me
 Search the web for recent Python packaging news and summarize it
 ```
 
+## Memory
+
+Skye saves lasting facts you tell it (you'll see a `remembering …` line each time) and recalls
+the most relevant ones in later sessions.
+
+- `/memory` lists what is stored; `/forget <id>` deletes a fact.
+- Facts are stored unencrypted in `memory.db` in your per-user data folder, outside the project:
+  - Windows: `%LOCALAPPDATA%\skye\`
+  - Linux: `~/.local/share/skye/` (or `$XDG_DATA_HOME/skye/`)
+  - macOS: `~/Library/Application Support/skye/`
+  - Set `SKYE_MEMORY_DB` to use a different file.
+- Search runs on your machine with [`potion-base-8M`](https://huggingface.co/minishlab/potion-base-8M).
+  It is downloaded once (about 30 MB) the first time it is needed, and costs no API credits.
+  If it can't be loaded, Skye falls back to keyword search.
+- Recalled facts are sent to the chat model (OpenRouter) along with your prompt.
+
 ## Workspace Safety
 
 Skye's file tools resolve all paths against `./workspace`.
@@ -128,8 +144,7 @@ This keeps agent-written files contained to the project workspace.
 The next practical steps are:
 
 1. Add GitHub Actions CI (lint + offline tests) before merging to `main`.
-2. Add SQLite-backed `remember_fact` and top-k recall injection.
-3. Add history trimming once long sessions show context strain.
+2. Add history trimming once long sessions show context strain.
 
 ## Notes
 
