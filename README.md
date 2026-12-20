@@ -5,7 +5,7 @@ Skye is a small CLI assistant built with PydanticAI. It answers natural-language
 ## Features
 
 - PydanticAI agent named `Skye`
-- OpenRouter-backed model configuration through `OPENROUTER_API_KEY`
+- OpenRouter-backed models through `OPENROUTER_API_KEY`, or local ones through [Ollama](#running-locally-with-ollama)
 - Rich-powered interactive CLI loop
 - In-session conversation history via `result.all_messages()`
 - Sandboxed file tools:
@@ -51,7 +51,7 @@ workspace/             # Files Skye is allowed to read/write at runtime
 
 - Python `>=3.14`
 - `uv`
-- An OpenRouter API key
+- An OpenRouter API key, or Ollama to run locally
 
 Dependencies are managed in `pyproject.toml` and locked in `uv.lock`.
 
@@ -77,6 +77,32 @@ SKYE_HISTORY_CHARS=80000 # conversation sent per request (about 4 chars per toke
 ```
 
 Set `SKYE_MODEL` to use a different OpenRouter model.
+
+## Running Locally with Ollama
+
+Skye can use a model on your own computer through [Ollama](https://ollama.com) instead of
+OpenRouter. No API key is needed. In `.env`:
+
+```env
+SKYE_PROVIDER=ollama
+SKYE_OLLAMA_MODEL=qwen2.5:7b   # must be able to call tools; `ollama pull` it first
+# SKYE_OLLAMA_URL=http://localhost:11434/v1
+```
+
+**Choosing a model.** Listing tool support is not enough. In a short test, `qwen2.5-coder:7b`
+wrote its tool call as plain text and `phi4-mini` sent broken arguments, so neither could do
+anything. `qwen2.5:7b` above is a suggestion that has not been tested with Skye.
+
+**Context size.** Ollama often gives a model only 4,096 tokens, and silently drops what doesn't
+fit. Skye shortens what it sends to suit, so it forgets quickly. To raise it, set the
+`OLLAMA_CONTEXT_LENGTH` environment variable (for example `16384`) for the Ollama server and
+restart it. Skye shows the context it got at startup.
+
+**What differs.** There is no web search. Replies are capped at 1,024 tokens (`SKYE_MAX_TOKENS`).
+
+**What still uses the network.** `fetch_page` downloads the pages you or the model ask for, and
+the memory model is downloaded once. Sessions and memories are shared between providers, so
+switching back to OpenRouter sends what you recall or resume to the cloud.
 
 ## Running Skye
 
