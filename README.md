@@ -4,10 +4,8 @@ Skye is a small CLI assistant built with PydanticAI. It answers natural-language
 
 ## Features
 
-- PydanticAI agent named `Skye`
 - OpenRouter-backed models through `OPENROUTER_API_KEY`, or local ones through [Ollama](#running-locally-with-ollama)
-- Rich-powered interactive CLI loop
-- In-session conversation history via `result.all_messages()`
+- Web search (with OpenRouter)
 - Sandboxed file tools:
   - `write_file`
   - `read_file`
@@ -17,11 +15,10 @@ Skye is a small CLI assistant built with PydanticAI. It answers natural-language
   - `list_dir`
   - `get_cwd`
 - `fetch_page` web fetch/extraction tool using `trafilatura`
-- Rich CLI: banner, live tool-call status, Markdown answers, `/help` `/clear` `/exit`
+- Terminal UI with live tool-call status and Markdown answers; `/help` lists the commands
 - Offline test suite (`uv run pytest`) that needs no API key
 - Long-term memory in SQLite with local embeddings (see [Memory](#memory))
 - Workspace path protection that rejects absolute paths and path traversal outside `./workspace`
-- PydanticAI `WebSearch` capability enabled on the agent
 - Saved conversations you can resume (see [Saved Sessions](#saved-sessions))
 - Memory and saved sessions are encrypted on disk
 
@@ -33,6 +30,9 @@ src/
   agent/
     core.py            # Skye agent definition and model/provider setup
     deps.py            # Runtime dependencies passed into tools
+    providers.py       # OpenRouter or Ollama model setup
+    ollama.py          # Startup checks and sizing for local models
+    trimming.py        # Keeps requests within a size budget
     approvals.py       # Asks you before destructive tools run
     errors.py          # Readable error messages
   tools/
@@ -115,7 +115,7 @@ uv run python src/main.py
 You will get a prompt like:
 
 ```text
-User:
+❯ you
 ```
 
 Try requests such as:
