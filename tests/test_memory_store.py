@@ -1,14 +1,14 @@
 import pytest
 
 from memory.embedder import EmbedderUnavailable, LocalEmbedder
-from memory.store import MAX_FACT_CHARS, MemoryStore
-from tests.fakes import FakeEmbedder
+from memory.store import MAX_FACT_CHARS
+from tests.fakes import FakeEmbedder, make_store
 
 FACTS = ["My dog is called Rex", "I live in Kigali", "I prefer Python over JavaScript"]
 
 
 def filled(path=":memory:", embedder=None):
-    store = MemoryStore(path, embedder or FakeEmbedder())
+    store = make_store(path, embedder)
     for fact in FACTS:
         store.add(fact)
     return store
@@ -20,7 +20,7 @@ def test_search_ranks_the_relevant_fact_first():
 
 def test_facts_persist_across_instances(tmp_path):
     filled(tmp_path / "data" / "m.db").close()
-    store = MemoryStore(tmp_path / "data" / "m.db", FakeEmbedder())
+    store = make_store(tmp_path / "data" / "m.db", FakeEmbedder())
     assert [m.text for m in store.all()] == FACTS
 
 
@@ -46,7 +46,7 @@ def test_delete_removes_from_both_indexes():
 
 def test_empty_store_never_loads_the_model():
     embedder = FakeEmbedder()
-    assert MemoryStore(":memory:", embedder).search("anything") == []
+    assert make_store(":memory:", embedder).search("anything") == []
     assert embedder.calls == 0
 
 
@@ -61,7 +61,7 @@ def test_keyword_fallback_then_backfill():
 
 def test_model_change_reembeds(tmp_path):
     filled(tmp_path / "m.db", FakeEmbedder("old")).close()
-    store = MemoryStore(tmp_path / "m.db", FakeEmbedder("new"))
+    store = make_store(tmp_path / "m.db", FakeEmbedder("new"))
     assert len(store.search("dog")) == 3
 
 
