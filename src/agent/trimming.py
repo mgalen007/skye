@@ -11,6 +11,7 @@ from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.messages import ModelMessage, ModelRequest
 
 OMITTED = "[Older tool result left out to save space. Call the tool again if you need it.]"
+CUT = "\n[cut to fit the model's context]"
 SHORT_RESULT = 500  # results this small are not worth replacing
 
 
@@ -40,6 +41,28 @@ def _shorten_results(message: ModelMessage) -> ModelMessage:
         for p in message.parts
     ]
     return replace(message, parts=parts)
+
+
+def _cap_results(message: ModelMessage, limit: int) -> ModelMessage:
+    if not isinstance(message, ModelRequest):
+        return message
+    # Parallel calls answer in one request, so they share the limit.
+    limit //= sum(p.part_kind == "tool-return" for p in message.parts) or 1
+    parts = [
+        replace(p, content=str(p.content)[:limit] + CUT)
+        if p.part_kind == "tool-return" and _part_size(p) > limit + len(CUT)
+        else p
+        for p in message.parts
+    ]
+    return replace(message, parts=parts)
+
+
+def cap_results(messages: list[ModelMessage], limit: int) -> list[ModelMessage]:
+    """Cut each request's tool results, the current turn's included, to about `limit` characters."""
+    if limit <= 0:
+        return messages
+    out = [_cap_results(m, limit) for m in messages]
+    return messages if out == messages else out
 
 
 def trim(messages: list[ModelMessage], budget: int) -> list[ModelMessage]:
@@ -72,9 +95,16 @@ def trim(messages: list[ModelMessage], budget: int) -> list[ModelMessage]:
 @dataclass
 class TrimHistory(AbstractCapability):
     budget: int
+    max_result_chars: int = 0  # for small local contexts; 0 leaves results whole
 
     async def wrap_model_request(self, ctx, *, request_context, handler):
-        trimmed = trim(request_context.messages, self.budget)
+        capped = cap_results(request_context.messages, self.max_result_chars)
+        trimmed = trim(capped, self.budget)
+        if self.max_result_chars and size(trimmed) > self.budget:
+            # A small context can overflow within one turn: keep only the newest results.
+            older = [_shorten_results(m) for m in trimmed[:-1]]
+            if older != trimmed[:-1]:
+                trimmed = older + trimmed[-1:]
         if trimmed is not request_context.messages:
             request_context.messages = trimmed
             ctx.deps.history_trimmed = True

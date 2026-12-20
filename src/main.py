@@ -190,6 +190,35 @@ def maybe_onboard(ui: SkyeUI, memory, interactive: bool) -> None:
         onboard(ui, memory)
 
 
+def use_ollama(ui: SkyeUI, ollama, url: str, model: str, max_tokens: int, trimmer) -> int | None:
+    """Check the local server and size requests to the model. None means don't start."""
+    if not model:
+        ui.error("Set SKYE_OLLAMA_MODEL to a model that can call tools (see `ollama list`).")
+        return None
+    if model.endswith(("-cloud", ":cloud")):
+        ui.error(f"'{model}' runs on Ollama's cloud, not on this computer. Pick a local model.")
+        return None
+    try:
+        with ui.console.status("[skye]Loading the local model…[/skye]", spinner="dots"):
+            context = ollama.check(url, model)
+    except ollama.OllamaNotReady as e:
+        ui.error(str(e))
+        return None
+    except KeyboardInterrupt:
+        ui.info("Cancelled while loading the model.")
+        return None
+    budget = ollama.history_budget(context, max_tokens)
+    if not os.getenv("SKYE_HISTORY_CHARS"):
+        trimmer.budget = budget
+    trimmer.max_result_chars = budget
+    if context < 8192:
+        ui.info(
+            f"Ollama gave this model only {context:,} tokens of context, so Skye will forget "
+            "quickly. Raise OLLAMA_CONTEXT_LENGTH (8192 or more) and restart Ollama."
+        )
+    return context
+
+
 def main() -> None:
     ui = SkyeUI()
 
@@ -198,8 +227,20 @@ def main() -> None:
         status.update("[skye]Loading agent framework…[/skye]")
         from pydantic_ai import UsageLimits
 
+        from agent import ollama
         from agent.approvals import run_with_approvals
-        from agent.core import API_KEY, MAX_REQUESTS, MODEL_NAME, skye
+        from agent.core import (
+            API_KEY,
+            LOCAL,
+            MAX_REQUESTS,
+            MAX_TOKENS,
+            MODEL_NAME,
+            OLLAMA_BASE_URL,
+            PROVIDER,
+            history_trimmer,
+            skye,
+        )
+        from agent.providers import PROVIDERS
 
         status.update("[skye]Loading tools…[/skye]")
         import tools.fetch  # noqa: F401  (registers tools on the agent)
@@ -208,13 +249,22 @@ def main() -> None:
         from agent.deps import SkyeDeps
         from memory.recall import recall_instructions
 
-    if not API_KEY:
+    if PROVIDER not in PROVIDERS:
+        ui.error(f"Unknown SKYE_PROVIDER '{PROVIDER}'. Use one of: {', '.join(PROVIDERS)}.")
+        return
+    model_label = MODEL_NAME
+    if LOCAL:
+        context = use_ollama(ui, ollama, OLLAMA_BASE_URL, MODEL_NAME, MAX_TOKENS, history_trimmer)
+        if context is None:
+            return
+        model_label = f"{MODEL_NAME} (Ollama, {context:,} token context)"
+    elif not API_KEY:
         ui.error("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
         return
 
     deps = SkyeDeps(memory=open_memory(ui, interactive=sys.stdin.isatty()))
 
-    ui.banner(MODEL_NAME, str(deps.workspace_root))
+    ui.banner(model_label, str(deps.workspace_root))
 
     maybe_onboard(ui, deps.memory, interactive=sys.stdin.isatty())
 
@@ -244,7 +294,9 @@ def main() -> None:
             deps.history_trimmed = False
             result = run_with_approvals(step, ui.confirm, history, prompt)
             if deps.history_trimmed:
-                ui.info("Long conversation: older parts were left out of this request.")
+                ui.info("Some of this conversation was left out or shortened to fit the request.")
+            if LOCAL and ollama.looks_like_tool_call(str(result.output)):
+                ui.info("The model wrote a tool call as text, so nothing ran. Try another model.")
             return result
 
         repl(ui, run_turn, memory=deps.memory, sessions=open_sessions(ui, deps.memory))
