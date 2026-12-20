@@ -1,8 +1,7 @@
 import tools.memory_tools  # noqa: F401
 from agent.core import skye
 from agent.deps import SkyeDeps
-from memory.store import MemoryStore
-from tests.fakes import FakeEmbedder
+from tests.fakes import FakeEmbedder, make_store
 from tests.test_agent import scripted
 from tests.test_ui import make_ui
 
@@ -19,7 +18,7 @@ def tool_returns(result):
 
 
 async def test_remember_fact_saves_and_is_shown(tmp_path):
-    store = MemoryStore(":memory:", FakeEmbedder())
+    store = make_store(":memory:", FakeEmbedder())
     ui, buf = make_ui()
     deps = SkyeDeps(workspace_root=tmp_path, memory=store)
     with ui.thinking():

@@ -5,7 +5,9 @@ import zlib
 
 import numpy as np
 
+from memory.crypto import Cipher
 from memory.embedder import EmbedderUnavailable
+from memory.store import MemoryStore
 
 
 class FakeEmbedder:
@@ -23,3 +25,10 @@ class FakeEmbedder:
             for word in re.findall(r"\w+", text.lower()):
                 out[row, zlib.crc32(word.encode()) % 256] += 1
         return out
+
+
+CIPHER = Cipher(b"k" * 32)  # fixed test key; store tests never touch a keychain
+
+
+def make_store(path=":memory:", embedder=None, cipher=CIPHER):
+    return MemoryStore(path, embedder or FakeEmbedder(), cipher)

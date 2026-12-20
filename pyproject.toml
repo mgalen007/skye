@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "aiofiles>=25.1.0",
+    "cryptography>=50.0.0",
+    "keyring>=25.7.0",
     "model2vec>=0.13.0",
     "platformdirs>=4.11.3",
     "pydantic-ai>=2.27.0",

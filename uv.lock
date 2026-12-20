@@ -2009,6 +2009,8 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiofiles" },
+    { name = "cryptography" },
+    { name = "keyring" },
     { name = "model2vec" },
     { name = "platformdirs" },
     { name = "pydantic-ai" },
@@ -2027,6 +2029,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiofiles", specifier = ">=25.1.0" },
+    { name = "cryptography", specifier = ">=50.0.0" },
+    { name = "keyring", specifier = ">=25.7.0" },
     { name = "model2vec", specifier = ">=0.13.0" },
     { name = "platformdirs", specifier = ">=4.11.3" },
     { name = "pydantic-ai", specifier = ">=2.27.0" },

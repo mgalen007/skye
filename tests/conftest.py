@@ -1,9 +1,11 @@
-"""Test-suite guardrails: no test may spend API credits or touch the network."""
+"""Test-suite guardrails: no test may spend API credits, touch the network or the keychain."""
 
 import ipaddress
 import socket
 
+import keyring
 import pytest
+from keyring.backend import KeyringBackend
 from pydantic_ai import models
 
 # Any attempt to hit a real model raises instead of calling the provider.
@@ -21,6 +23,33 @@ def _is_loopback(host) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+class FakeKeyring(KeyringBackend):
+    """In-memory keychain, so tests never read or write the real one."""
+
+    priority = 1
+
+    def __init__(self):
+        self.entries = {}
+
+    def get_password(self, service, username):
+        return self.entries.get((service, username))
+
+    def set_password(self, service, username, password):
+        self.entries[service, username] = password
+
+    def delete_password(self, service, username):
+        del self.entries[service, username]
+
+
+@pytest.fixture(autouse=True)
+def fake_keyring():
+    previous = keyring.get_keyring()
+    fake = FakeKeyring()
+    keyring.set_keyring(fake)
+    yield fake
+    keyring.set_keyring(previous)
 
 
 @pytest.fixture(autouse=True)

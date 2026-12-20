@@ -6,8 +6,7 @@ from agent.core import skye
 from agent.deps import SkyeDeps
 from main import repl
 from memory.recall import recall_instructions
-from memory.store import MemoryStore
-from tests.fakes import FakeEmbedder
+from tests.fakes import FakeEmbedder, make_store
 from tests.test_main import fake_result, make_ui
 
 
@@ -35,19 +34,19 @@ async def turn(deps, prompt, history, model):
 
 async def test_saved_fact_reaches_a_later_session(tmp_path):
     db = tmp_path / "m.db"
-    deps = SkyeDeps(workspace_root=tmp_path, memory=MemoryStore(db, FakeEmbedder()))
+    deps = SkyeDeps(workspace_root=tmp_path, memory=make_store(db, FakeEmbedder()))
     save = [("remember_fact", {"fact": "The user's dog is Rex"})]
     await turn(deps, "my dog is Rex", [], recording_model([], save))
     deps.memory.close()
 
     seen = []
-    deps = SkyeDeps(workspace_root=tmp_path, memory=MemoryStore(db, FakeEmbedder()))
+    deps = SkyeDeps(workspace_root=tmp_path, memory=make_store(db, FakeEmbedder()))
     await turn(deps, "what is my dog called?", [], recording_model(seen))
     assert "- The user's dog is Rex" in seen[0]
 
 
 async def test_recalled_facts_do_not_accumulate_across_turns(tmp_path):
-    store = MemoryStore(":memory:", FakeEmbedder())
+    store = make_store(":memory:", FakeEmbedder())
     store.add("alpha fact")
     deps = SkyeDeps(workspace_root=tmp_path, memory=store)
     seen = []
@@ -61,14 +60,14 @@ async def test_recalled_facts_do_not_accumulate_across_turns(tmp_path):
 
 def test_recall_is_silent_when_empty_or_broken():
     assert recall_instructions(None, "x") is None
-    store = MemoryStore(":memory:", FakeEmbedder())
+    store = make_store(":memory:", FakeEmbedder())
     assert recall_instructions(store, "x") is None
     store.close()
     assert recall_instructions(store, "x") is None
 
 
 def test_memory_commands():
-    store = MemoryStore(":memory:", FakeEmbedder())
+    store = make_store(":memory:", FakeEmbedder())
     store.add("I like [bold]tea")
     ui, buf = make_ui(["/memory", "/forget", "/forget 9", "/forget 1", "/memory", "exit"])
     repl(ui, lambda p, h: fake_result(), memory=store)

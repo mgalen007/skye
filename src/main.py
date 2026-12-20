@@ -1,4 +1,5 @@
 import asyncio
+import sys
 from collections.abc import Callable
 
 from ui.console import SkyeUI
@@ -82,20 +83,35 @@ def memory_command(ui: SkyeUI, memory, command: str, argument: str) -> None:
         ui.info(f"No memory with id {argument}.")
 
 
-def open_memory(ui: SkyeUI):
-    """Return a MemoryStore, or None (with a message) if the database can't be opened."""
+def open_memory(ui: SkyeUI, interactive: bool):
+    """Return an unlocked MemoryStore, or None (with a message saying why).
+
+    Call outside any spinner: it may prompt for a passphrase.
+    """
     from agent.deps import memory_db_path
     from memory.embedder import LocalEmbedder
     from memory.store import MemoryStore
+    from memory.vault import VaultLocked, open_cipher
+
+    def ask(message: str) -> str | None:
+        try:
+            return ui.console.input(f"{message}: ", password=True, markup=False)
+        except EOFError, KeyboardInterrupt:
+            ui.console.print()
+            return None
 
     def on_download():
         ui.info("Downloading the memory model (about 30 MB, one time)…")
 
+    path = memory_db_path()
     try:
-        return MemoryStore(memory_db_path(), LocalEmbedder(on_download))
+        cipher = open_cipher(path, ask if interactive else None)
+        return MemoryStore(path, LocalEmbedder(on_download), cipher)
+    except VaultLocked as e:
+        ui.info(f"Memory is off for this session. {e}")
     except Exception as e:
         ui.info(f"Memory disabled: {e}")
-        return None
+    return None
 
 
 def main() -> None:
@@ -115,11 +131,11 @@ def main() -> None:
         from agent.deps import SkyeDeps
         from memory.recall import recall_instructions
 
-        deps = SkyeDeps(memory=open_memory(ui))
-
     if not API_KEY:
         ui.error("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
         return
+
+    deps = SkyeDeps(memory=open_memory(ui, interactive=sys.stdin.isatty()))
 
     ui.banner(MODEL_NAME, str(deps.workspace_root))
 
