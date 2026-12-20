@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 from collections.abc import Callable
 
@@ -9,7 +10,7 @@ from ui.onboarding import onboard
 EXIT_WORDS = {"exit", "quit", ":q", "/exit", "/quit"}
 
 
-def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> None:
+def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None, sessions=None) -> None:
     """Interactive loop. `run_turn(prompt, history)` returns an object with
     .output, .all_messages() and .usage. Ctrl+C never produces a traceback:
 
@@ -17,6 +18,7 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> No
     - during a turn: the turn is cancelled and you are back at the prompt
     """
     message_history: list = []
+    session_id: int | None = None  # the saved session this conversation belongs to
     interrupted_once = False
 
     while True:
@@ -42,12 +44,22 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> No
             ui.help()
             continue
         if prompt == "/clear":
-            message_history = []
+            message_history, session_id = [], None
             ui.info("Conversation cleared.")
             continue
         command, _, argument = prompt.partition(" ")
         if command in ("/memory", "/forget", "/profile", "/onboard"):
             memory_command(ui, memory, command, argument.strip())
+            continue
+        if command in ("/sessions", "/resume", "/delete"):
+            try:
+                message_history, session_id = session_command(
+                    ui, sessions, command, argument.strip(), message_history, session_id
+                )
+            except KeyboardInterrupt:
+                ui.info("Interrupted.")
+            except Exception as e:  # e.g. a session this version can't read
+                ui.error(f"Could not do that: {type(e).__name__}")
             continue
 
         try:
@@ -67,6 +79,13 @@ def repl(ui: SkyeUI, run_turn: Callable[[str, list], object], memory=None) -> No
         usage = result.usage
         tokens = usage.input_tokens + usage.output_tokens
         ui.answer(result.output, elapsed(), f"{tokens:,} tokens · {ui.tool_calls} tool calls")
+        if sessions is not None:
+            try:
+                session_id = sessions.save(session_id, message_history)
+            except KeyboardInterrupt:
+                ui.info("Interrupted. The last reply was not saved.")
+            except Exception as e:  # losing autosave must not end the conversation
+                ui.info(f"Could not save this session: {e}")
 
     ui.info("Goodbye.")
 
@@ -87,9 +106,51 @@ def memory_command(ui: SkyeUI, memory, command: str, argument: str) -> None:
         ui.info("Usage: /forget <id>  (see /memory for ids)")
     elif memory.delete(int(argument)):
         # The fact may still be in this conversation's history.
-        ui.info(f"Forgot memory {argument}. Use /clear to drop it from this conversation too.")
+        ui.info(
+            f"Forgot memory {argument}. Use /clear to drop it from this conversation, "
+            "and /delete any saved sessions that mention it."
+        )
     else:
         ui.info(f"No memory with id {argument}.")
+
+
+def session_command(ui: SkyeUI, sessions, command: str, argument: str, history: list, current):
+    """Handle /sessions, /resume and /delete. Returns the (history, session id) to use."""
+    if sessions is None:
+        ui.info("Saved sessions are off.")
+    elif command == "/sessions":
+        ui.sessions(sessions.all(), current)
+    elif not argument.isdecimal():
+        ui.info(f"Usage: {command} <id>  (see /sessions for ids)")
+    elif command == "/resume":
+        loaded = sessions.load(int(argument))
+        if loaded is None:
+            ui.info(f"No session with id {argument}.")
+        else:
+            ui.resumed(argument, loaded)
+            return loaded, int(argument)
+    elif not sessions.delete(int(argument)):
+        ui.info(f"No session with id {argument}.")
+    elif int(argument) == current:
+        # Keeping the history would save the deleted conversation again next turn.
+        ui.info(f"Deleted session {argument} and started a new conversation.")
+        return [], None
+    else:
+        ui.info(f"Deleted session {argument}.")
+    return history, current
+
+
+def open_sessions(ui: SkyeUI, memory):
+    """Saved sessions need the memory key. Set SKYE_SAVE_SESSIONS=0 to turn them off."""
+    if memory is None or os.getenv("SKYE_SAVE_SESSIONS", "1") == "0":
+        return None
+    try:
+        from session.history import SessionStore
+
+        return SessionStore(memory.path, memory.cipher)
+    except Exception as e:
+        ui.info(f"Saved sessions disabled: {e}")
+        return None
 
 
 def open_memory(ui: SkyeUI, interactive: bool):
@@ -182,7 +243,7 @@ def main() -> None:
 
             return run_with_approvals(step, ui.confirm, history, prompt)
 
-        repl(ui, run_turn, memory=deps.memory)
+        repl(ui, run_turn, memory=deps.memory, sessions=open_sessions(ui, deps.memory))
 
 
 if __name__ == "__main__":

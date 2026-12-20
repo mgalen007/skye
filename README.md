@@ -138,6 +138,16 @@ On first launch Skye asks four optional questions (your name, what you do, how y
 anything else). Unlike other memories, the answers are included in every message, and are
 encrypted in the same database. `/profile` shows them and `/onboard` edits them.
 
+## Saved Sessions
+
+Conversations are saved after each reply, encrypted with the same key as memory.
+
+- `/sessions` lists them, `/resume <id>` continues one and `/delete <id>` removes it.
+- `/clear` starts a new conversation; the old one stays saved.
+- A saved session includes what tools returned, such as file contents and fetched pages.
+- `/forget` does not edit saved conversations that mention the fact; delete those too.
+- Set `SKYE_SAVE_SESSIONS=0` to turn saving off. It is also off when memory is off.
+
 ## Workspace Safety
 
 Skye's file tools resolve all paths against `./workspace`.
