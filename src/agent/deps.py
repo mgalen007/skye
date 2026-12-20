@@ -27,6 +27,7 @@ def memory_db_path() -> Path:
 class SkyeDeps:
     workspace_root: Path = DEFAULT_WORKSPACE
     memory: MemoryStore | None = None
+    history_trimmed: bool = False  # set when a request left older messages out
 
     def __post_init__(self):
         self.workspace_root = Path(self.workspace_root).expanduser().resolve()
